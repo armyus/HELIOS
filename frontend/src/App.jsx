@@ -1,557 +1,416 @@
-import { useState } from 'react'
-import './App.css'
+import { useEffect, useRef, useState } from 'react'
+import {
+  BarChart3,
+  Brain,
+  ChevronDown,
+  Circle,
+  FileText,
+  Flame,
+  Flower2,
+  Heart,
+  LayoutGrid,
+  Mic,
+  Search,
+  Snowflake,
+} from 'lucide-react'
+import { checkBackendHealth, listDocuments } from './api/client'
+import BrainMap from './components/BrainMap'
+import Dashboard from './components/Dashboard'
+import DataStoryteller from './components/DataStoryteller'
+import LectureSync from './components/LectureSync'
+import QuizMaster from './components/QuizMaster'
+import SmartSearch from './components/SmartSearch'
+import { INITIAL_DOCUMENTS, THEMES } from './data/mockCorpus'
 
-const icons = {
-  dashboard: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="4" y="4" width="6" height="6" rx="1" />
-      <rect x="14" y="4" width="6" height="6" rx="1" />
-      <rect x="4" y="14" width="6" height="6" rx="1" />
-      <rect x="14" y="14" width="6" height="6" rx="1" />
-    </svg>
-  ),
-
-  search: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="10.8" cy="10.8" r="6.3" />
-      <path d="m16 16 4 4" />
-    </svg>
-  ),
-
-  quiz: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 3h9l4 4v14H6z" />
-      <path d="M15 3v5h5" />
-      <path d="M9 13h6M9 17h4" />
-    </svg>
-  ),
-
-  lecture: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="3" width="8" height="12" rx="4" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
-    </svg>
-  ),
-
-  data: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="5" y="12" width="3.5" height="7" rx="1" />
-      <rect x="10.25" y="8" width="3.5" height="11" rx="1" />
-      <rect x="15.5" y="5" width="3.5" height="14" rx="1" />
-    </svg>
-  ),
-
-  brain: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M9 4.5A3.5 3.5 0 0 0 5.5 8v.5A3.5 3.5 0 0 0 4 11.5 3.5 3.5 0 0 0 7.5 15H8v1a3 3 0 0 0 3 3h1V5a3 3 0 0 0-3-3" />
-      <path d="M15 4.5A3.5 3.5 0 0 1 18.5 8v.5a3.5 3.5 0 0 1 1.5 3 3.5 3.5 0 0 1-3.5 3H16v1a3 3 0 0 1-3 3h-1V5a3 3 0 0 1 3-3" />
-      <path d="M8 9h2M14 9h2M8 13h2M14 13h2" />
-    </svg>
-  ),
-
-  settings: (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V20h-2.6v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H6.3v-2.6h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6V5h2.6v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.1v2.6h-.1a1.7 1.7 0 0 0-1.6 1Z" />
-    </svg>
-  ),
+function getGreeting() {
+  const hr = new Date().getHours()
+  if (hr < 12) return 'Good Morning, Student'
+  if (hr < 17) return 'Good Afternoon, Student'
+  return 'Good Evening, Student'
 }
 
-const themes = {
-  sakura: {
-    name: 'Sakura Pink',
-    symbol: '✿',
-    colors: {
-      bg: '#181016',
-      canvas: '#221720',
-      card: '#2A1B24',
-      border: '#4A283C',
-      accent: '#F58BD5',
-      accentStrong: '#F9BEDD',
-      secondary: '#B8E3E9',
-      text: '#FFF0F5',
-      muted: '#C8A4B8',
-      track: '#402332',
-      green: '#9BD3B0',
-      yellow: '#E5C06A',
-      purple: '#B298E7',
-      iconBlue: '#B8E3E9',
-    },
-  },
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+  { id: 'smart-search', label: 'Smart Search', icon: Search },
+  { id: 'quiz-master', label: 'Quiz Master', icon: FileText },
+  { id: 'lecture-sync', label: 'Lecture Sync', icon: Mic, isLive: true },
+  { id: 'data-storyteller', label: 'Data Storyteller', icon: BarChart3 },
+  { id: 'brain-map', label: 'Brain Map', icon: Brain },
+]
 
-  frost: {
-    name: 'Nord Frost',
-    symbol: '❄',
-    colors: {
-      bg: '#08121D',
-      canvas: '#0D1B28',
-      card: '#132638',
-      border: '#29485D',
-      accent: '#A8D9EB',
-      accentStrong: '#C5EDF7',
-      secondary: '#82C7DF',
-      text: '#EFF8FC',
-      muted: '#8BA9BA',
-      track: '#1D3447',
-      green: '#9BCF9B',
-      yellow: '#E8BC67',
-      purple: '#B8A4DF',
-      iconBlue: '#82C7DF',
-    },
-  },
-
-  lavender: {
-    name: 'Lavender Haze',
-    symbol: '💜',
-    colors: {
-      bg: '#120F1B',
-      canvas: '#1C1728',
-      card: '#241D35',
-      border: '#493A63',
-      accent: '#B298E7',
-      accentStrong: '#CBB8F4',
-      secondary: '#B8E3E9',
-      text: '#F6F1FF',
-      muted: '#B3A5C9',
-      track: '#332743',
-      green: '#9BD3B0',
-      yellow: '#E5C06A',
-      purple: '#B298E7',
-      iconBlue: '#B8E3E9',
-    },
-  },
-
-  obsidian: {
-    name: 'Obsidian Mono',
-    symbol: '◐',
-    colors: {
-      bg: '#101010',
-      canvas: '#181818',
-      card: '#202020',
-      border: '#383838',
-      accent: '#F5F5F5',
-      accentStrong: '#FFFFFF',
-      secondary: '#D4D4D4',
-      text: '#F7F7F7',
-      muted: '#AFAFAF',
-      track: '#303030',
-      green: '#D4D4D4',
-      yellow: '#E8E8E8',
-      purple: '#BDBDBD',
-      iconBlue: '#D4D4D4',
-    },
-  },
+const THEME_CONFIG = {
+  obsidian: { icon: Circle, fill: true },
+  sakura: { icon: Flower2, fill: false },
+  nord: { icon: Snowflake, fill: false },
+  lavender: { icon: Heart, fill: true },
 }
 
-const tools = [
-  {
-    title: 'Smart Search',
-    description: 'Ask AI across all notes & textbooks',
-    icon: 'search',
-    color: 'accent',
-  },
-  {
-    title: 'Quiz Master',
-    description: 'Generate instant practice exams & flashcards',
-    icon: 'quiz',
-    color: 'pink',
-  },
-  {
-    title: 'Lecture Sync',
-    description: 'Search & play audio lecture logs',
-    icon: 'lecture',
-    color: 'cyan',
-  },
-  {
-    title: 'Data Storyteller',
-    description: 'Clean spreadsheets & generate charts',
-    icon: 'data',
-    color: 'yellow',
-  },
-  {
-    title: 'Brain Map',
-    description: 'Visualize 3D concept networks',
-    icon: 'brain',
-    color: 'green',
-  },
-]
+export default function App() {
+  const [activeTab, setActiveTab] = useState('dashboard')
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('helios_theme') || 'obsidian'
+  })
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
+  const [backendOnline, setBackendOnline] = useState(false)
 
-const subjects = [
-  {
-    code: 'CS-301',
-    name: 'Operating Systems',
-    progress: 82,
-    status: 'High mastery',
-    color: 'accent',
-  },
-  {
-    code: 'CS-402',
-    name: 'Machine Learning',
-    progress: 45,
-    status: 'Needs focus',
-    color: 'pink',
-  },
-  {
-    code: 'CS-510',
-    name: 'Distributed Systems',
-    progress: 90,
-    status: 'High mastery',
-    color: 'green',
-  },
-]
+  const [documents, setDocuments] = useState(INITIAL_DOCUMENTS)
+  const [activeDocId, setActiveDocId] = useState(INITIAL_DOCUMENTS[0]?.document_id || null)
 
-function App() {
-  const [activeNav, setActiveNav] = useState('dashboard')
-  const [activeTheme, setActiveTheme] = useState('sakura')
-  const [themeOpen, setThemeOpen] = useState(false)
-  const [memoryRevealed, setMemoryRevealed] = useState(false)
+  const [recentActivity, setRecentActivity] = useState([])
 
-  const theme = themes[activeTheme]
+  const [stats, setStats] = useState({
+    minsStudied: 0,
+    flashcardsReviewed: 0,
+    notes: 0,
+    quizzes: 0,
+    hours: 0,
+  })
+
+  const themeMenuRef = useRef(null)
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    try {
+      localStorage.setItem('helios_theme', theme)
+    } catch {
+      // Storage unavailable in sandbox; ignore
+    }
+  }, [theme])
+
+  useEffect(() => {
+    let mounted = true
+    const poll = async () => {
+      const res = await checkBackendHealth()
+      if (mounted) {
+        setBackendOnline(res.online)
+        if (res.online) {
+          listDocuments()
+            .then((docs) => {
+              if (mounted && docs.length > 0) {
+                setDocuments(docs)
+                setActiveDocId((prev) =>
+                  docs.some((d) => d.document_id === prev) ? prev : docs[0].document_id
+                )
+              }
+            })
+            .catch(() => {})
+        }
+      }
+    }
+    poll()
+    const id = setInterval(poll, 12000)
+    return () => {
+      mounted = false
+      clearInterval(id)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) {
+        setThemeMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const pushActivity = (title, type, target) => {
+    setRecentActivity((prev) => [
+      { id: Date.now(), title, time: 'Just now', type, target },
+      ...prev.slice(0, 7),
+    ])
+  }
+
+  const handleDocumentAdded = (doc) => {
+    setDocuments((prev) => [
+      doc,
+      ...prev.filter((d) => d.document_id !== doc.document_id && d.filename !== doc.filename),
+    ])
+    setStats((prev) => ({ ...prev, notes: prev.notes + 1 }))
+  }
+
+  const activeDocument =
+    documents.find((d) => d.document_id === activeDocId) || documents[0] || null
+  const currentThemeObj = THEMES.find((t) => t.id === theme) || THEMES[0]
 
   return (
     <div
-      className={`helios-app theme-${activeTheme}`}
-      style={{
-        '--app-bg': theme.colors.bg,
-        '--canvas': theme.colors.canvas,
-        '--card': theme.colors.card,
-        '--border': theme.colors.border,
-        '--accent': theme.colors.accent,
-        '--accent-strong': theme.colors.accentStrong,
-        '--secondary': theme.colors.secondary,
-        '--text': theme.colors.text,
-        '--muted': theme.colors.muted,
-        '--track': theme.colors.track,
-        '--green': theme.colors.green,
-        '--yellow': theme.colors.yellow,
-        '--purple': theme.colors.purple,
-        '--icon-blue': theme.colors.iconBlue,
-      }}
+      className="min-h-screen flex flex-col"
+      style={{ background: 'var(--bg-app)', color: 'var(--text-primary)' }}
     >
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark">H</div>
-          <span className="brand-name">HELIOS</span>
-        </div>
-
-        <div className="greeting">
-          <span>Good Afternoon, Student</span>
-          <span className="tiny-orb">●</span>
-        </div>
-
-        <div className="top-actions">
-          <div className="theme-wrapper">
-            <button
-              className="theme-selector"
-              onClick={() => setThemeOpen((prev) => !prev)}
-              aria-expanded={themeOpen}
+      {/* TOP HEADER BAR */}
+      <header
+        className="h-16 px-4 sm:px-5 border-b flex items-center justify-between gap-3 sticky top-0 z-30 backdrop-blur-md"
+        style={{
+          background: 'color-mix(in srgb, var(--bg-sidebar) 88%, transparent)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {/* Brand + Greeting */}
+        <div className="flex items-center gap-3.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className="flex items-center gap-2.5 cursor-pointer shrink-0"
+          >
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base shadow-md"
+              style={{
+                background: 'linear-gradient(135deg, var(--accent-bright), var(--accent))',
+                color: 'var(--accent-text)',
+                boxShadow: '0 4px 18px -4px var(--accent-glow)',
+              }}
             >
-              <span className="theme-symbol">{theme.symbol}</span>
-              <span>
-                Theme: <strong>{theme.name}</strong>
-              </span>
-              <span className="chevron">⌄</span>
-            </button>
+              H
+            </span>
+            <span className="font-extrabold tracking-wide text-base">HELIOS</span>
+          </button>
 
-            {themeOpen && (
-              <div className="theme-dropdown">
-                {Object.entries(themes).map(([key, item]) => (
-                  <button
-                    key={key}
-                    className={`theme-option ${
-                      activeTheme === key ? 'selected' : ''
-                    }`}
-                    onClick={() => {
-                      setActiveTheme(key)
-                      setThemeOpen(false)
-                    }}
-                  >
-                    <span
-                      className="theme-dot"
-                      style={{
-                        background:
-                          key === 'obsidian'
-                            ? '#D4D4D4'
-                            : item.colors.accent,
+          <span
+            className="hidden sm:inline-block h-5 w-px"
+            style={{ background: 'var(--border-strong)' }}
+          />
+
+          <div className="hidden sm:flex items-center gap-2 text-sm truncate">
+            <span style={{ color: 'var(--accent-bright)' }}>{getGreeting()}</span>
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              title={backendOnline ? 'FastAPI Backend Connected' : 'FastAPI Backend Offline'}
+              style={{ background: backendOnline ? 'var(--cyan)' : 'var(--danger)' }}
+            />
+          </div>
+        </div>
+
+        {/* Right Controls: Theme Switcher + Streak */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {/* Theme Dropdown */}
+          <div className="relative" ref={themeMenuRef}>
+            {(() => {
+              const currentCfg = THEME_CONFIG[currentThemeObj.id] || { icon: Circle, fill: true }
+              const IconComp = currentCfg.icon
+              return (
+                <button
+                  type="button"
+                  onClick={() => setThemeMenuOpen((o) => !o)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm border cursor-pointer transition-colors"
+                  style={{
+                    background: 'var(--bg-card)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <IconComp
+                    className={`w-3.5 h-3.5 ${currentCfg.fill ? 'fill-current' : ''}`}
+                    style={{ color: currentThemeObj.dot }}
+                  />
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    Theme:
+                  </span>
+                  <span className="font-semibold" style={{ color: 'var(--accent-bright)' }}>
+                    {currentThemeObj.name}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                </button>
+              )
+            })()}
+
+            {themeMenuOpen && (
+              <div
+                className="absolute right-0 mt-2 w-52 rounded-xl border p-1.5 shadow-2xl z-50 backdrop-blur-md"
+                style={{
+                  background: 'var(--bg-card-elevated)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                {THEMES.map((t) => {
+                  const cfg = THEME_CONFIG[t.id] || { icon: Circle, fill: true }
+                  const OptionIcon = cfg.icon
+                  const isActive = theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setTheme(t.id)
+                        setThemeMenuOpen(false)
                       }}
-                    />
-                    <span>{item.name}</span>
-                    {activeTheme === key && (
-                      <span className="theme-check">✓</span>
-                    )}
-                  </button>
-                ))}
+                      className="w-full px-3 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors"
+                      style={{
+                        color: isActive ? 'var(--accent-bright)' : 'var(--text-primary)',
+                        background: isActive ? 'var(--accent-soft)' : 'transparent',
+                      }}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <OptionIcon
+                          className={`w-3.5 h-3.5 ${cfg.fill ? 'fill-current' : ''}`}
+                          style={{ color: t.dot }}
+                        />
+                        <span className="font-semibold">{t.name}</span>
+                      </span>
+                      {isActive && (
+                        <span
+                          className="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                          style={{
+                            borderColor: 'var(--accent-border)',
+                            background: 'var(--accent-soft)',
+                            color: 'var(--accent-bright)',
+                          }}
+                        >
+                          Active
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
             )}
           </div>
 
-          <div className="streak">
-            <span>🔥</span>
-            <span>5-Day Study Streak</span>
+          {/* 5-Day Study Streak Badge */}
+          <div
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border"
+            style={{
+              background: 'var(--gold-soft)',
+              borderColor: 'rgba(245, 158, 11, 0.35)',
+              color: 'var(--gold)',
+            }}
+          >
+            <Flame className="w-4 h-4 fill-current" />
+            <span className="hidden sm:inline">5-Day Study Streak</span>
+            <span className="sm:hidden">5d</span>
           </div>
         </div>
       </header>
 
-      <div className="app-body">
-        <aside className="sidebar">
-          <nav>
-            {[
-              ['dashboard', 'Dashboard'],
-              ['search', 'Smart Search'],
-              ['quiz', 'Quiz Master'],
-              ['lecture', 'Lecture Sync'],
-              ['data', 'Data Storyteller'],
-              ['brain', 'Brain Map'],
-            ].map(([key, label]) => (
+      {/* BODY: SIDEBAR RAIL + MAIN CONTENT */}
+      <div className="flex-1 flex min-h-0">
+        {/* Left Icon Rail (Desktop) */}
+        <nav
+          aria-label="HELIOS Modules"
+          className="hidden sm:flex flex-col items-center gap-2.5 py-4 px-2.5 border-r w-[68px] shrink-0 sticky top-16 h-[calc(100vh-4rem)]"
+          style={{
+            background: 'var(--bg-sidebar)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = activeTab === item.id
+            return (
               <button
-                key={key}
-                className={`nav-item ${
-                  activeNav === key ? 'active' : ''
-                }`}
-                onClick={() => setActiveNav(key)}
-                aria-label={label}
-                title={label}
+                key={item.id}
+                type="button"
+                title={item.label}
+                onClick={() => setActiveTab(item.id)}
+                className="relative w-11 h-11 rounded-xl flex items-center justify-center border transition-all cursor-pointer group"
+                style={{
+                  background: active ? 'var(--accent-soft)' : 'transparent',
+                  borderColor: active ? 'var(--accent-border)' : 'transparent',
+                  color: active ? 'var(--accent-bright)' : 'var(--text-muted)',
+                  boxShadow: active ? '0 0 18px -4px var(--accent-glow)' : 'none',
+                }}
               >
-                {icons[key]}
-              </button>
-            ))}
-          </nav>
-
-          <button className="nav-item settings" aria-label="Settings">
-            {icons.settings}
-          </button>
-        </aside>
-
-        <main className="main-content">
-          <section className="welcome glass-panel">
-            <div className="welcome-title">
-              <span className="wave">👋</span>
-              <h1>Welcome back, Student!</h1>
-            </div>
-
-            <p>
-              You're on a <strong>5-Day Study Streak.</strong> Ready to
-              continue mastering your courses?
-            </p>
-
-            <div className="stats">
-              <span className="stat-pill">
-                <span>●</span> 42 mins studied today
-              </span>
-
-              <span className="stat-pill pink">
-                <span>▣</span> 14 Flashcards Reviewed
-              </span>
-
-              <span className="stat-pill green">
-                <span>●</span> 3 Subjects Active
-              </span>
-            </div>
-          </section>
-
-          <section className="continue glass-panel">
-            <div className="continue-content">
-              <span className="eyebrow">
-                <span>▶</span> CONTINUE STUDYING
-              </span>
-
-              <h2>📖 Operating Systems (CS-301)</h2>
-
-              <p>
-                Last active 2 hours ago · Chapter 6: Concurrency & Locks
-                <span className="complete">82% Complete</span>
-              </p>
-
-              <div className="progress small">
-                <div style={{ width: '82%' }} />
-              </div>
-            </div>
-
-            <button className="resume-button">
-              🚀 Resume Study Session
-            </button>
-          </section>
-
-          <section className="suite">
-            <div className="section-heading">
-              <span>THE HELIOS INTELLIGENCE SUITE</span>
-              <div />
-            </div>
-
-            <div className="tool-grid">
-              {tools.map((tool) => (
-                <button
-                  className="tool-card glass-panel"
-                  key={tool.title}
-                  onClick={() => setActiveNav(tool.icon)}
-                >
-                  <div className={`tool-icon ${tool.color}`}>
-                    {icons[tool.icon]}
-                  </div>
-
-                  <h3>{tool.title}</h3>
-                  <p>{tool.description}</p>
-
-                  <span className={`open-link ${tool.color}`}>
-                    Open →
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="mastery glass-panel">
-            <div className="section-heading">
-              <span>SEMESTER KNOWLEDGE MASTERY</span>
-              <div />
-            </div>
-
-            <div className="subjects">
-              {subjects.map((subject) => (
-                <div className="subject" key={subject.code}>
-                  <div className="subject-top">
-                    <div>
-                      <span className={`subject-code ${subject.color}`}>
-                        {subject.code}
-                      </span>
-
-                      <h3>{subject.name}</h3>
-                    </div>
-
-                    <strong className={subject.color}>
-                      {subject.progress}%
-                    </strong>
-                  </div>
-
-                  <div className="progress">
-                    <div
-                      className={subject.color}
-                      style={{ width: `${subject.progress}%` }}
-                    />
-                  </div>
-
+                <Icon className="w-5 h-5" />
+                {item.isLive && backendOnline && (
                   <span
-                    className={`mastery-status ${subject.color}`}
-                  >
-                    ● {subject.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{ background: 'var(--emerald)' }}
+                  />
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* Main Workspace Viewport */}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-7 pt-5 pb-20 sm:pb-8 max-w-[1600px] mx-auto w-full">
+          {activeTab === 'dashboard' && (
+            <Dashboard
+              onNavigate={setActiveTab}
+              activeDocument={activeDocument}
+              recentActivity={recentActivity}
+              stats={stats}
+              backendOnline={backendOnline}
+              onFlashcardReveal={() =>
+                setStats((prev) => ({
+                  ...prev,
+                  flashcardsReviewed: prev.flashcardsReviewed + 1,
+                }))
+              }
+            />
+          )}
+
+          {activeTab === 'smart-search' && (
+            <SmartSearch
+              documents={documents}
+              activeDocId={activeDocId}
+              onSelectDoc={setActiveDocId}
+              onDocumentAdded={handleDocumentAdded}
+              onActivity={pushActivity}
+              backendOnline={backendOnline}
+            />
+          )}
+
+          {activeTab === 'quiz-master' && (
+            <QuizMaster
+              documents={documents}
+              activeDocId={activeDocId}
+              onActivity={pushActivity}
+              backendOnline={backendOnline}
+              onQuizComplete={() =>
+                setStats((prev) => ({ ...prev, quizzes: prev.quizzes + 1 }))
+              }
+            />
+          )}
+
+          {activeTab === 'lecture-sync' && (
+            <LectureSync backendOnline={backendOnline} onActivity={pushActivity} />
+          )}
+
+          {activeTab === 'data-storyteller' && (
+            <DataStoryteller backendOnline={backendOnline} onActivity={pushActivity} />
+          )}
+
+          {activeTab === 'brain-map' && (
+            <BrainMap
+              documents={documents}
+              activeDocId={activeDocId}
+              onActivity={pushActivity}
+              backendOnline={backendOnline}
+            />
+          )}
         </main>
-
-        <aside className="right-panel">
-          <section className="side-card glass-panel memory">
-            <h3>💡 DAILY MEMORY SPARK</h3>
-
-            {!memoryRevealed ? (
-              <>
-                <p>
-                  Do you remember what a <strong>Mutex</strong> is
-                  from your OS notes?
-                </p>
-
-                <button
-                  onClick={() => setMemoryRevealed(true)}
-                >
-                  Reveal Answer
-                </button>
-              </>
-            ) : (
-              <>
-                <p>
-                  A <strong>Mutex</strong> is a synchronization
-                  mechanism that allows only one thread to access a
-                  shared resource at a time.
-                </p>
-
-                <button
-                  onClick={() => setMemoryRevealed(false)}
-                >
-                  Hide Answer
-                </button>
-              </>
-            )}
-          </section>
-
-          <section className="side-card glass-panel">
-            <h3>⚡ RECENT ACTIVITY</h3>
-
-            <div className="activity">
-              <div className="activity-icon">
-                {icons.quiz}
-              </div>
-
-              <div>
-                <strong>Generated Quiz for CS-301</strong>
-                <small>2h ago</small>
-              </div>
-            </div>
-
-            <div className="activity">
-              <div className="activity-icon">
-                {icons.search}
-              </div>
-
-              <div>
-                <strong>Searched 'Virtual Memory'</strong>
-                <small>3h ago</small>
-              </div>
-            </div>
-
-            <div className="activity">
-              <div className="activity-icon">
-                {icons.lecture}
-              </div>
-
-              <div>
-                <strong>Transcribed Lecture 4</strong>
-                <small>Yesterday</small>
-              </div>
-            </div>
-          </section>
-
-          <section className="side-card glass-panel document">
-            <h3>📄 ACTIVE DOCUMENT</h3>
-
-            <div className="document-row">
-              <div className="document-icon">
-                {icons.quiz}
-              </div>
-
-              <div>
-                <strong>Operating_Systems.pdf</strong>
-                <span className="ingested">
-                  ● 48/48 Pages Ingested
-                </span>
-                <small>ChromaDB Ready</small>
-              </div>
-            </div>
-
-            <div className="document-progress" />
-          </section>
-
-          <section className="side-card glass-panel numbers">
-            <div>
-              <strong>247</strong>
-              <span>Notes</span>
-            </div>
-
-            <div>
-              <strong>38</strong>
-              <span>Quizzes</span>
-            </div>
-
-            <div>
-              <strong>124</strong>
-              <span>Hours</span>
-            </div>
-          </section>
-        </aside>
       </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav
+        className="sm:hidden fixed bottom-0 inset-x-0 border-t px-2 py-2 flex items-center justify-around z-30"
+        style={{
+          background: 'var(--bg-sidebar)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon
+          const active = activeTab === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className="p-2.5 rounded-xl cursor-pointer"
+              style={{
+                background: active ? 'var(--accent-soft)' : 'transparent',
+                color: active ? 'var(--accent-bright)' : 'var(--text-muted)',
+              }}
+              aria-label={item.label}
+            >
+              <Icon className="w-5 h-5" />
+            </button>
+          )
+        })}
+      </nav>
     </div>
   )
 }
-
-export default App

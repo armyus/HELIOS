@@ -153,7 +153,7 @@ Processes recorded lectures into searchable, timestamped transcripts.
 
 **Input:** Multipart file upload.
 
-**Supported files:** MP3, WAV
+**Supported files:** MP3, WAV, MP4, M4A, WEBM, MOV, MKV
 
 **Output:**
 
@@ -163,6 +163,28 @@ Processes recorded lectures into searchable, timestamped transcripts.
   "lecture_id": 201,
   "filename": "physics_lecture.mp3",
   "message": "Lecture uploaded successfully"
+}
+```
+
+### Endpoint 1B — Import from YouTube
+
+**Method:** `POST`  
+**Endpoint:** `/api/lecture/youtube`
+
+**Input:**
+```json
+{
+  "url": "https://www.youtube.com/watch?v=sample"
+}
+```
+
+**Output:**
+```json
+{
+  "success": true,
+  "lecture_id": 202,
+  "filename": "Physics Lecture (YouTube).m4a",
+  "message": "YouTube audio imported successfully"
 }
 ```
 

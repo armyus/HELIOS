@@ -24,10 +24,8 @@ Thumbs.db
 # Uploaded/generated files
 uploads/
 
-# SQLite databases
+# Database & Vector Store
 *.db
-
+*.sqlite3
+backend/helios.db
 backend/chroma_db/
-
-# Data Storyteller database and uploads
-backend/data_storyteller/storage/
