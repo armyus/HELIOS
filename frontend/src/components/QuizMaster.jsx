@@ -80,11 +80,31 @@ export default function QuizMaster({
   const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || null)
 
   useEffect(() => {
-    if (!selectedSourceId && documents.length > 0) {
-      setSelectedSourceType('document')
-      setSelectedSourceId(documents[0].document_id)
+    if (!selectedDocId && documents.length > 0) {
+      setSelectedDocId(documents[0].document_id)
     }
-  }, [documents])
+  }, [documents, selectedDocId])
+
+  const handleReviewSlide = (stage) => {
+    if (!stage) return
+    if (stage.visual) {
+      setInspectedVisual(stage.visual)
+    } else {
+      setInspectedVisual({
+        id: stage.stage_index || 1,
+        timestamp: 0,
+        visual_type: 'slide',
+        title: `${stage.title} (${stage.timestamp_label || 'Slide Milestone'})`,
+        description: stage.summary || stage.question?.question || 'Milestone lecture slide excerpt.',
+        latex: stage.concept_keyword || '',
+        ocr_text: stage.question?.question || '',
+        image_url: null,
+        isDocumentSlide: true,
+        pageNumber: stage.timestamp_label?.replace(/\D/g, '') || String((stage.stage_index || 0) + 1),
+        documentName: campaign?.source_title || 'Course Document',
+      })
+    }
+  }
 
   // Load lectures on mount
   useEffect(() => {
@@ -875,7 +895,7 @@ export default function QuizMaster({
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => setInspectedVisual(activeStage.visual)}
+                                onClick={() => handleReviewSlide(activeStage)}
                                 className="px-3.5 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer"
                                 style={{ background: 'var(--bg-app)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
                               >
@@ -972,30 +992,65 @@ export default function QuizMaster({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5" style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent-bright)' }}>
-                      Slide Milestone
+                      {inspectedVisual.isDocumentSlide ? 'Course Slide Milestone' : 'Video Milestone'}
                     </span>
                     <span className="font-mono-code text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: 'var(--bg-app)', color: 'var(--accent-bright)' }}>
-                      Timestamp: {Math.floor(inspectedVisual.timestamp / 60)}:{(Math.floor(inspectedVisual.timestamp % 60)).toString().padStart(2, '0')}
+                      {inspectedVisual.isDocumentSlide
+                        ? `Page ${inspectedVisual.pageNumber || '1'}`
+                        : `Timestamp: ${Math.floor(inspectedVisual.timestamp / 60)}:${(Math.floor(inspectedVisual.timestamp % 60)).toString().padStart(2, '0')}`}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setInspectedVisual(null)}
-                    className="p-1.5 rounded-lg border cursor-pointer opacity-70 hover:opacity-100"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {onNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInspectedVisual(null)
+                          onNavigate('smart-search')
+                        }}
+                        className="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer text-cyan-400 hover:text-cyan-300 hover:bg-white/5"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open in Smart Search
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setInspectedVisual(null)}
+                      className="p-1.5 rounded-lg border cursor-pointer opacity-70 hover:opacity-100"
+                      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="rounded-xl overflow-hidden border bg-black aspect-video flex items-center justify-center" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <img
-                    src={inspectedVisual.image_url}
-                    alt={inspectedVisual.title}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+                {inspectedVisual.image_url ? (
+                  <div className="rounded-xl overflow-hidden border bg-black aspect-video flex items-center justify-center" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <img
+                      src={inspectedVisual.image_url}
+                      alt={inspectedVisual.title}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="p-6 rounded-xl border bg-black/40 flex flex-col items-center justify-center text-center space-y-3 min-h-[160px]"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <BookOpen className="w-8 h-8 text-amber-400" />
+                    <div>
+                      <div className="text-sm font-bold text-white">
+                        {inspectedVisual.documentName || 'Course Document'} • Page {inspectedVisual.pageNumber || '1'}
+                      </div>
+                      <div className="text-xs text-neutral-400 mt-1 max-w-lg">
+                        {inspectedVisual.description}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <h3 className="text-base font-bold m-0" style={{ color: 'var(--text-primary)' }}>

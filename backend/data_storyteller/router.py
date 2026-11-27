@@ -711,29 +711,60 @@ def _analyze_document_data_story(document_id: int) -> Dict[str, Any]:
     except Exception:
         pass
 
-    # AI Data Story Summary
-    ai_prompt = (
-        f"You are HELIOS Data Storyteller analyzing academic document '{doc['filename']}'.\n"
-        f"Document Profile: {total_pages} pages, {total_words} total words, {all_data_points} quantitative metrics/numbers.\n"
-        f"Vocabulary richness: {vocab_richness * 100:.1f}%. Reading duration: ~{reading_time_mins} minutes.\n"
-        f"Peak empirical concentration is on Page {peak_page['page_number']} with metrics: {peak_page['key_metrics']}.\n"
-        f"Top recurring terms: {[k['keyword'] for k in top_global_keywords[:5]]}.\n"
-        "Write a concise, engaging 3-sentence DATA STORY summarizing the numerical flow, concept density, and empirical progression of this PDF."
-    )
-    ai_story = generate_text(ai_prompt)
-    if not ai_story:
+    # Detect visual presentation slide deck (e.g. image-based lecture slides with no selectable ASCII text stream)
+    is_slide_deck = (total_words == 0 and total_pages > 0)
+    if is_slide_deck:
+        clean_name = doc["filename"].replace(".pdf", "").replace("_", " ")
         ai_story = (
-            f"The document '{doc['filename']}' unfolds across {total_pages} pages encompassing {total_words} words "
-            f"and {all_data_points} empirical data markers (~{reading_time_mins} min reading time). "
-            f"The narrative reaches its empirical data peak on Page {peak_page['page_number']}, which concentrates {peak_page['data_points_count']} quantitative references "
-            f"focused around {', '.join(peak_page['top_keywords'][:3]) or 'core concepts'}. "
-            f"With a vocabulary diversity of {vocab_richness * 100:.1f}%, the document maintains a cohesive academic progression leading into Page {total_pages}."
+            f"The presentation deck '{doc['filename']}' comprises {total_pages} visual lecture slides focusing on {clean_name}. "
+            f"HELIOS detected that this file is formatted as an image-based visual presentation slide deck without an embedded digital text stream (no selectable text stream). "
+            f"All {total_pages} slides are tracked as visual milestones across the course curriculum."
         )
+        story_arc = [
+            {
+                "phase": "Slide Deck Foundations",
+                "pages": f"Slides 1–{min(15, total_pages)}",
+                "desc": f"Introductory slides introducing {clean_name} scope and motivation.",
+                "highlight": "Lecture Introduction & Overview",
+            },
+            {
+                "phase": "Core Visual Formulations",
+                "pages": f"Slides {min(16, total_pages)}–{max(min(17, total_pages), total_pages - 15)}",
+                "desc": "Primary slide graphics, architecture diagrams, and theoretical frameworks.",
+                "highlight": "Technical Deep Dive & Architecture",
+            },
+            {
+                "phase": "Summary & Frontiers",
+                "pages": f"Slides {max(min(18, total_pages), total_pages - 14)}–{total_pages}",
+                "desc": "Concluding visual takeaways, benchmark frontiers, and curriculum summaries.",
+                "highlight": "Lecture Synthesis & Outlook",
+            },
+        ]
+    else:
+        # AI Data Story Summary
+        ai_prompt = (
+            f"You are HELIOS Data Storyteller analyzing academic document '{doc['filename']}'.\n"
+            f"Document Profile: {total_pages} pages, {total_words} total words, {all_data_points} quantitative metrics/numbers.\n"
+            f"Vocabulary richness: {vocab_richness * 100:.1f}%. Reading duration: ~{reading_time_mins} minutes.\n"
+            f"Peak empirical concentration is on Page {peak_page['page_number']} with metrics: {peak_page['key_metrics']}.\n"
+            f"Top recurring terms: {[k['keyword'] for k in top_global_keywords[:5]]}.\n"
+            "Write a concise, engaging 3-sentence DATA STORY summarizing the numerical flow, concept density, and empirical progression of this PDF."
+        )
+        ai_story = generate_text(ai_prompt)
+        if not ai_story:
+            ai_story = (
+                f"The document '{doc['filename']}' unfolds across {total_pages} pages encompassing {total_words} words "
+                f"and {all_data_points} empirical data markers (~{reading_time_mins} min reading time). "
+                f"The narrative reaches its empirical data peak on Page {peak_page['page_number']}, which concentrates {peak_page['data_points_count']} quantitative references "
+                f"focused around {', '.join(peak_page['top_keywords'][:3]) or 'core concepts'}. "
+                f"With a vocabulary diversity of {vocab_richness * 100:.1f}%, the document maintains a cohesive academic progression leading into Page {total_pages}."
+            )
 
     return sanitize_for_json({
         "success": True,
         "document_id": document_id,
         "filename": doc["filename"],
+        "is_slide_deck": is_slide_deck,
         "total_pages": total_pages,
         "total_words": total_words,
         "total_data_points": all_data_points,

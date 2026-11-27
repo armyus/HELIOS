@@ -12,6 +12,7 @@ export default function BrainMap({
   onActivity,
   backendOnline = false,
   onSelectDoc,
+  onNavigate,
 }) {
   const [brainGraph, setBrainGraph] = useState(() => {
     try {
@@ -241,8 +242,11 @@ export default function BrainMap({
   };
 
   const handleOpenPageInSearch = (docId, pageNumber, question) => {
-    if (onSelectDoc) {
-      onSelectDoc(docId);
+    if (onSelectDoc && docId) {
+      onSelectDoc(Number(docId));
+    }
+    if (onNavigate) {
+      onNavigate('smart-search');
     }
     if (onActivity) {
       onActivity(

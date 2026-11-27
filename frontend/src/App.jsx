@@ -424,6 +424,8 @@ export default function App() {
             <BrainMap
               documents={documents}
               activeDocId={activeDocId}
+              onSelectDoc={setActiveDocId}
+              onNavigate={setActiveTab}
               onActivity={pushActivity}
               backendOnline={backendOnline}
             />

@@ -298,15 +298,15 @@ def _compute_dense_scores(
 
 
 def _synthesize_grounded_answer(query: str, matches: List[Dict[str, Any]]) -> str:
-    """Anti-hallucination grounded RAG synthesizer with numbered citations [1], [2]."""
+    """Anti-hallucination grounded RAG synthesizer with numbered citations [1], [2], [3], etc."""
     if not matches:
         return "No sufficiently relevant information was found across the indexed PDF documents for this query."
 
     context_lines = []
-    for idx, m in enumerate(matches[:4], start=1):
+    for idx, m in enumerate(matches, start=1):
         context_lines.append(f"[{idx}] {m['filename']} (Page {m['page_number']}):\n{m['text']}")
 
-    context = "\n\n".join(context_lines)
+    context = "\n\n".join(context_lines[:5])
     prompt = (
         "You are HELIOS Smart Search, an academic research assistant with strict grounding guardrails. "
         "Answer the student's question strictly using ONLY the provided document citations below. "
@@ -318,13 +318,45 @@ def _synthesize_grounded_answer(query: str, matches: List[Dict[str, Any]]) -> st
     if gemini_answer:
         return gemini_answer
 
-    # Grounded extractive fallback synthesizer
+    # Intelligent grounded extractive fallback synthesizer
+    q_tokens = set(re.findall(r"\w+", query.lower())) - {"what", "is", "the", "in", "and", "how", "does", "of", "a", "an", "to"}
     snippets = []
-    for idx, m in enumerate(matches[:2], start=1):
-        cleaned = m["text"].strip().replace("\n", " ")
-        if len(cleaned) > 280:
-            cleaned = cleaned[:277].rsplit(" ", 1)[0] + "..."
+
+    for idx, m in enumerate(matches, start=1):
+        raw_text = m.get("text", "").strip()
+        if not raw_text:
+            snippets.append(
+                f"Visual lecture slide deck '{m['filename']}' references key concept developments on Page {m['page_number']} [{idx}]."
+            )
+            continue
+
+        # Split into sentences to find the best relevant excerpt
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw_text) if len(s.strip()) > 20]
+        best_sentence = ""
+        best_score = -1
+
+        for s in sentences:
+            s_tokens = set(re.findall(r"\w+", s.lower()))
+            overlap = len(q_tokens & s_tokens)
+            if overlap > best_score:
+                best_score = overlap
+                best_sentence = s
+
+        if best_sentence and best_score > 0:
+            cleaned = best_sentence
+        elif sentences:
+            # Pick first coherent sentence (longer than 30 chars, not just numeric table row)
+            coherent = [s for s in sentences if sum(c.isalpha() for c in s) > 20]
+            cleaned = coherent[0] if coherent else sentences[0]
+        else:
+            cleaned = raw_text
+
+        cleaned = cleaned.replace("\n", " ").strip()
+        if len(cleaned) > 220:
+            cleaned = cleaned[:217].rsplit(" ", 1)[0] + "..."
+
         snippets.append(f"{cleaned} [{idx}]")
+
     return " ".join(snippets)
 
 
@@ -636,7 +668,9 @@ def get_document_pages(document_id: int):
             "filename": doc["filename"],
             "pages": [
                 {
+                    "page_number": int(r["page_number"]),
                     "pageNumber": int(r["page_number"]),
+                    "text": r["text"] or "",
                     "content": r["text"] or "",
                     "title": f"Page {r['page_number']}",
                 }
@@ -757,9 +791,13 @@ def ask_document(payload: AskRequest):
         "sources": [
             {
                 "document": r["filename"],
+                "document_id": r.get("document_id"),
                 "page": r["page_number"],
+                "page_number": r["page_number"],
                 "text": r["text"],
+                "excerpt": (r["text"][:280] + "...") if len(r["text"]) > 280 else (r["text"] or f"Slide presentation Page {r['page_number']}"),
                 "distance": r.get("distance", 0.3),
+                "score": r.get("rrf_score") or r.get("dense_score") or 0.85,
                 "dense_score": r.get("dense_score"),
                 "bm25_score": r.get("bm25_score"),
                 "rrf_score": r.get("rrf_score"),

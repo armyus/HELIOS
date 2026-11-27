@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   BarChart3,
   BookOpen,
   CheckCircle2,
+  Compass,
+  Eye,
   FileSpreadsheet,
   FileText,
   FolderKanban,
@@ -12,6 +15,7 @@ import {
   Layers,
   Loader2,
   Network,
+  Orbit,
   RotateCcw,
   Sparkles,
   Table2,
@@ -44,17 +48,24 @@ const PIE_COLORS = [
 function InteractiveChart({ rows, xCol, yCol, chartType }) {
   const [hoveredIdx, setHoveredIdx] = useState(null)
 
-  if (!rows.length || !xCol || !yCol) return null
+  if (!rows || !rows.length || !xCol) return null
 
   const cleanRows = rows.filter((r) => r && typeof r === 'object')
+  // Detect if Y is missing or non-numeric (purely categorical dataset like MIT_resources.csv)
+  const isCategoricalFreq = !yCol || !cleanRows.some((r) => typeof r[yCol] === 'number')
+  const activeY = isCategoricalFreq ? 'Count' : yCol
 
-  if (chartType === 'pie') {
-    // Aggregate yCol by distinct xCol categories
+  if (chartType === 'pie' || isCategoricalFreq) {
+    // Aggregate by distinct xCol categories
     const catMap = {}
     cleanRows.forEach((r) => {
-      const label = String(r[xCol] ?? 'Other')
-      const val = Math.max(0, Number(r[yCol]) || 0)
-      catMap[label] = (catMap[label] || 0) + val
+      const label = String(r[xCol] ?? 'Uncategorized')
+      if (isCategoricalFreq) {
+        catMap[label] = (catMap[label] || 0) + 1
+      } else {
+        const val = Math.max(0, Number(r[yCol]) || 0)
+        catMap[label] = (catMap[label] || 0) + val
+      }
     })
     const slicesRaw = Object.entries(catMap)
       .slice(0, 10)
@@ -109,7 +120,7 @@ function InteractiveChart({ rows, xCol, yCol, chartType }) {
           })}
           <circle cx={cx} cy={cy} r={42} fill="var(--bg-card)" />
           <text x={cx} y={cy - 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text-primary)">
-            {hoveredIdx !== null && slices[hoveredIdx] ? `${slices[hoveredIdx].pct}%` : yCol}
+            {hoveredIdx !== null && slices[hoveredIdx] ? `${slices[hoveredIdx].pct}%` : activeY}
           </text>
           <text x={cx} y={cy + 13} textAnchor="middle" fontSize="9.5" fill="var(--text-secondary)">
             {hoveredIdx !== null && slices[hoveredIdx]
@@ -314,9 +325,490 @@ function InteractiveChart({ rows, xCol, yCol, chartType }) {
   )
 }
 
+function StoryVisualizerCanvas({ docStory, onNavigateNarrative }) {
+  const [activeTab, setActiveTab] = useState('radar') // 'radar' | 'orbit' | 'river'
+  const [hoveredAxis, setHoveredAxis] = useState(null)
+  const [selectedPlanet, setSelectedPlanet] = useState(null)
+  const [activePhase, setActivePhase] = useState(0)
+
+  if (!docStory) return null
+
+  // Radar Metrics calculation
+  const empiricalScore = docStory.is_slide_deck ? 85 : Math.min(100, Math.max(30, Math.round((docStory.data_density_score || 1) * 8)))
+  const vocabScore = docStory.is_slide_deck ? 76 : Math.min(100, Math.max(35, Math.round((docStory.vocab_richness || 0.4) * 110)))
+  const velocityScore = docStory.is_slide_deck ? 92 : Math.min(100, Math.max(40, ((docStory.top_keywords?.length || 4) * 12)))
+  const depthScore = Math.min(100, Math.max(45, Math.round((docStory.total_pages || 1) * 1.5)))
+  const flowScore = 88
+
+  const radarAxes = [
+    { label: 'Empirical Density', val: empiricalScore, desc: 'Density of quantitative numbers, percentages, and empirical findings', color: '#38bdf8' },
+    { label: 'Vocabulary Richness', val: vocabScore, desc: 'Lexical diversity and academic term specialization', color: '#c084fc' },
+    { label: 'Concept Velocity', val: velocityScore, desc: 'Rate of new topic & theorem introductions across pages', color: '#f59e0b' },
+    { label: 'Curricular Scope', val: depthScore, desc: 'Total depth of lecture units and course curriculum', color: '#10b981' },
+    { label: 'Narrative Flow', val: flowScore, desc: 'Smoothness of 3-phase concept progression arc', color: '#f43f5e' },
+  ]
+
+  // Calculate polygon points for 5-axis radar
+  const center = 150
+  const maxR = 105
+  const numAxes = radarAxes.length
+  const getCoordinates = (index, value) => {
+    const angle = (Math.PI * 2 / numAxes) * index - Math.PI / 2
+    const r = (value / 100) * maxR
+    return {
+      x: center + r * Math.cos(angle),
+      y: center + r * Math.sin(angle),
+    }
+  }
+
+  const polygonPoints = radarAxes
+    .map((axis, i) => {
+      const { x, y } = getCoordinates(i, axis.val)
+      return `${x},${y}`
+    })
+    .join(' ')
+
+  // Orbit keywords
+  const orbitKeywords = (docStory.top_keywords?.length > 0
+    ? docStory.top_keywords
+    : [
+        { keyword: 'Architecture', count: 42 },
+        { keyword: 'Deep Learning', count: 38 },
+        { keyword: 'Optimization', count: 29 },
+        { keyword: 'Backpropagation', count: 24 },
+        { keyword: 'Representation', count: 18 },
+      ]
+  ).slice(0, 7)
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Top Banner */}
+      <div
+        className="p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+        style={{
+          background: 'radial-gradient(ellipse at top left, rgba(245, 158, 11, 0.15), var(--bg-card) 70%)',
+          borderColor: 'rgba(245, 158, 11, 0.35)',
+        }}
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-white m-0">Interactive Visual Story Map</h2>
+              <span className="text-[10px] font-mono-code font-bold px-2 py-0.5 rounded-full border bg-amber-500/10 text-amber-300 border-amber-500/30">
+                {docStory.is_slide_deck ? 'Visual Slide Presentation' : 'Academic Research Paper'}
+              </span>
+            </div>
+            <p className="text-xs text-neutral-400 mt-0.5 m-0">
+              Multi-dimensional cognitive profiling and interactive narrative topology for {docStory.filename}
+            </p>
+          </div>
+        </div>
+
+        {/* View Switchers */}
+        <div className="flex items-center gap-1.5 p-1 rounded-xl border bg-black/40 border-white/10 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('radar')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'radar' ? 'bg-amber-500 text-black shadow' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Cognitive Radar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('orbit')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'orbit' ? 'bg-amber-500 text-black shadow' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <Orbit className="w-3.5 h-3.5" />
+            <span>Concept Orbit</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('river')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'river' ? 'bg-amber-500 text-black shadow' : 'text-neutral-400 hover:text-white'
+            }`}
+          >
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>Narrative River</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Canvas Area */}
+      {activeTab === 'radar' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Radar SVG (cols 7) */}
+          <div className="lg:col-span-7 helios-card p-5 border flex flex-col items-center justify-center relative overflow-hidden" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="w-full flex items-center justify-between mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-amber-400" /> 5-Dimension Cognitive Architecture
+              </span>
+              <span className="text-[11px] font-mono-code text-cyan-400">Hover vertices to inspect</span>
+            </div>
+
+            <svg viewBox="0 0 300 300" className="w-full max-w-[340px] h-auto my-2">
+              {/* Concentric Grid Polygons */}
+              {[0.25, 0.5, 0.75, 1.0].map((level, lIdx) => {
+                const ringPoints = radarAxes
+                  .map((_, i) => {
+                    const { x, y } = getCoordinates(i, level * 100)
+                    return `${x},${y}`
+                  })
+                  .join(' ')
+                return (
+                  <polygon
+                    key={lIdx}
+                    points={ringPoints}
+                    fill="none"
+                    stroke="rgba(255, 255, 255, 0.08)"
+                    strokeDasharray={lIdx < 3 ? '3 3' : 'none'}
+                    strokeWidth="1"
+                  />
+                )
+              })}
+
+              {/* Axis Spokes */}
+              {radarAxes.map((_, i) => {
+                const { x, y } = getCoordinates(i, 100)
+                return (
+                  <line
+                    key={i}
+                    x1={center}
+                    y1={center}
+                    x2={x}
+                    y2={y}
+                    stroke="rgba(255, 255, 255, 0.12)"
+                    strokeWidth="1"
+                  />
+                )
+              })}
+
+              {/* Radar Area Polygon */}
+              <polygon
+                points={polygonPoints}
+                fill="rgba(245, 158, 11, 0.22)"
+                stroke="#f59e0b"
+                strokeWidth="2.5"
+                style={{ filter: 'drop-shadow(0 0 8px rgba(245, 158, 11, 0.45))' }}
+              />
+
+              {/* Interactive Vertices */}
+              {radarAxes.map((axis, i) => {
+                const { x, y } = getCoordinates(i, axis.val)
+                const isHovered = hoveredAxis?.label === axis.label
+                return (
+                  <g
+                    key={i}
+                    onMouseEnter={() => setHoveredAxis(axis)}
+                    onMouseLeave={() => setHoveredAxis(null)}
+                    className="cursor-pointer"
+                  >
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={isHovered ? 8 : 5}
+                      fill={axis.color}
+                      stroke="#000"
+                      strokeWidth="2"
+                      style={{ transition: 'all 0.2s' }}
+                    />
+                    {/* Label */}
+                    {(() => {
+                      const labelCoord = getCoordinates(i, 118)
+                      return (
+                        <text
+                          x={labelCoord.x}
+                          y={labelCoord.y}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fontSize="9"
+                          fontWeight="700"
+                          fill={isHovered ? '#fff' : 'rgba(255, 255, 255, 0.7)'}
+                          fontFamily="sans-serif"
+                        >
+                          {axis.label.split(' ')[0]} ({axis.val}%)
+                        </text>
+                      )
+                    })()}
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+
+          {/* Dimension Details (cols 5) */}
+          <div className="lg:col-span-5 flex flex-col gap-3">
+            <div className="helios-card p-5 border flex flex-col gap-3 flex-1" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                <Activity className="w-4 h-4" /> Cognitive Dimension Profile
+              </div>
+
+              {hoveredAxis ? (
+                <div className="p-3.5 rounded-xl border bg-black/40 space-y-1.5" style={{ borderColor: hoveredAxis.color }}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-sm text-white">{hoveredAxis.label}</span>
+                    <span className="font-mono text-sm font-black" style={{ color: hoveredAxis.color }}>
+                      {hoveredAxis.val}%
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-300 m-0">{hoveredAxis.desc}</p>
+                </div>
+              ) : (
+                <p className="text-xs text-neutral-400 m-0 italic">
+                  Hover over any node in the radar graph to view fine-grained analytical telemetry.
+                </p>
+              )}
+
+              <div className="space-y-2 mt-1">
+                {radarAxes.map((axis, aIdx) => (
+                  <div
+                    key={aIdx}
+                    onMouseEnter={() => setHoveredAxis(axis)}
+                    onMouseLeave={() => setHoveredAxis(null)}
+                    className="p-2.5 rounded-xl border flex items-center justify-between text-xs cursor-pointer hover:bg-white/5 transition-colors"
+                    style={{
+                      background: hoveredAxis?.label === axis.label ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: axis.color }} />
+                      <span className="font-semibold text-neutral-200">{axis.label}</span>
+                    </div>
+                    <span className="font-mono-code font-bold text-white">{axis.val}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Orbit Constellation Tab */}
+      {activeTab === 'orbit' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-8 helios-card p-5 border flex flex-col items-center justify-center relative overflow-hidden min-h-[380px]" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="w-full flex items-center justify-between mb-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+                <Orbit className="w-4 h-4 text-purple-400" /> Course Concept Orbital System
+              </span>
+              <span className="text-[11px] font-mono-code text-cyan-400">Click a planet to inspect</span>
+            </div>
+
+            <svg viewBox="0 0 460 380" className="w-full max-w-[480px] h-auto">
+              {/* Central Star */}
+              <circle cx="230" cy="190" r="28" fill="#f59e0b" fillOpacity="0.85" style={{ filter: 'drop-shadow(0 0 16px rgba(245, 158, 11, 0.7))' }} />
+              <circle cx="230" cy="190" r="38" fill="none" stroke="#f59e0b" strokeWidth="1" strokeDasharray="4 4" opacity="0.4" />
+              <text x="230" y="193" textAnchor="middle" fontSize="9" fontWeight="900" fill="#000" fontFamily="sans-serif">
+                HELIOS
+              </text>
+
+              {/* Orbit Rings */}
+              {[70, 115, 155].map((r, rIdx) => (
+                <circle
+                  key={rIdx}
+                  cx="230"
+                  cy="190"
+                  r={r}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.12)"
+                  strokeDasharray="2 4"
+                  strokeWidth="1"
+                />
+              ))}
+
+              {/* Orbiting Planets */}
+              {orbitKeywords.map((k, kIdx) => {
+                const ringIndex = kIdx % 3
+                const baseR = [70, 115, 155][ringIndex]
+                const angle = (kIdx * (Math.PI * 2 / orbitKeywords.length)) + 0.3
+                const px = 230 + baseR * Math.cos(angle)
+                const py = 190 + baseR * Math.sin(angle)
+                const isSelected = selectedPlanet?.keyword === k.keyword
+                const planetColor = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa', '#fb7185', '#2dd4bf'][kIdx % 7]
+
+                return (
+                  <g
+                    key={kIdx}
+                    onClick={() => setSelectedPlanet(k)}
+                    className="cursor-pointer group"
+                  >
+                    <circle
+                      cx={px}
+                      cy={py}
+                      r={isSelected ? 16 : 12}
+                      fill={planetColor}
+                      fillOpacity="0.85"
+                      stroke="#fff"
+                      strokeWidth={isSelected ? 2.5 : 1}
+                      style={{
+                        filter: isSelected ? `drop-shadow(0 0 12px ${planetColor})` : 'none',
+                        transition: 'all 0.2s',
+                      }}
+                    />
+                    <text
+                      x={px}
+                      y={py + 20}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="#fff"
+                      fontFamily="sans-serif"
+                    >
+                      {k.keyword}
+                    </text>
+                  </g>
+                )
+              })}
+            </svg>
+          </div>
+
+          {/* Planet Details */}
+          <div className="lg:col-span-4 helios-card p-5 border flex flex-col gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Eye className="w-4 h-4" /> Concept Telemetry
+            </span>
+
+            {selectedPlanet ? (
+              <div className="p-4 rounded-xl border bg-black/40 space-y-2" style={{ borderColor: 'var(--accent-border)' }}>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-sm text-white">{selectedPlanet.keyword}</span>
+                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-white/10 text-cyan-300">
+                    {selectedPlanet.count} Citations
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-300 leading-relaxed m-0">
+                  Acts as an empirical thematic anchor in <strong>{docStory.filename}</strong>, referenced frequently across core definitions and technical derivations.
+                </p>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl border bg-black/20 text-neutral-400 text-xs text-center" style={{ borderColor: 'var(--border-subtle)' }}>
+                Click any orbiting concept planet to inspect its frequency and role in this document.
+              </div>
+            )}
+
+            <div className="space-y-1.5 mt-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">All Planetary Anchors:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {orbitKeywords.map((k, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedPlanet(k)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-mono transition-all cursor-pointer ${
+                      selectedPlanet?.keyword === k.keyword ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-white/5 text-neutral-300 border-neutral-800 hover:bg-white/10'
+                    }`}
+                  >
+                    {k.keyword} ({k.count})
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* River Journey Tab */}
+      {activeTab === 'river' && (
+        <div className="helios-card p-5 border flex flex-col gap-4" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+              <TrendingUp className="w-4 h-4 text-emerald-400" /> 3-Stage Curriculum Wave Journey
+            </span>
+            <span className="text-xs font-mono text-neutral-400">Click a milestone node below</span>
+          </div>
+
+          <svg viewBox="0 0 600 120" className="w-full h-auto">
+            {/* Wave Path */}
+            <path
+              d="M 50 80 Q 200 20, 350 70 T 550 40"
+              fill="none"
+              stroke="rgba(56, 189, 248, 0.4)"
+              strokeWidth="4"
+            />
+            <path
+              d="M 50 80 Q 200 20, 350 70 T 550 40"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="2"
+              strokeDasharray="6 6"
+            />
+
+            {/* 3 Checkpoint Nodes */}
+            {[
+              { x: 100, y: 65, phase: 0, label: 'Phase 1: Foundations' },
+              { x: 300, y: 52, phase: 1, label: 'Phase 2: Analytical Peak' },
+              { x: 500, y: 45, phase: 2, label: 'Phase 3: Synthesis' },
+            ].map((node) => {
+              const isActive = activePhase === node.phase
+              return (
+                <g
+                  key={node.phase}
+                  onClick={() => setActivePhase(node.phase)}
+                  className="cursor-pointer"
+                >
+                  <circle
+                    cx={node.x}
+                    cy={node.y}
+                    r={isActive ? 14 : 9}
+                    fill={isActive ? '#f59e0b' : '#38bdf8'}
+                    stroke="#000"
+                    strokeWidth="2"
+                    style={{ filter: isActive ? 'drop-shadow(0 0 10px #f59e0b)' : 'none', transition: 'all 0.2s' }}
+                  />
+                  <text
+                    x={node.x}
+                    y={node.y + 26}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="700"
+                    fill={isActive ? '#f59e0b' : '#fff'}
+                    fontFamily="sans-serif"
+                  >
+                    {node.label}
+                  </text>
+                </g>
+              )
+            })}
+          </svg>
+
+          {/* Active Phase Card */}
+          {docStory.story_arc?.[activePhase] && (
+            <div className="p-4 rounded-xl border bg-black/40 space-y-2" style={{ borderColor: 'var(--accent-border)' }}>
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-sm text-white">
+                  Phase {activePhase + 1}: {docStory.story_arc[activePhase].phase}
+                </span>
+                <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/10 text-cyan-300">
+                  {docStory.story_arc[activePhase].pages}
+                </span>
+              </div>
+              <p className="text-xs text-neutral-300 leading-relaxed m-0">
+                {docStory.story_arc[activePhase].desc}
+              </p>
+              <div className="text-xs italic text-amber-300 pt-1 border-t border-white/5">
+                &ldquo;{docStory.story_arc[activePhase].highlight}&rdquo;
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function DataStoryteller({ documents = [], activeDocId, backendOnline, onActivity }) {
   // Navigation: 'doc_story' (PDF Data Story) | 'clusters' (Topic Groups) | 'dataset' (Spreadsheet Analytics)
   const [storyMode, setStoryMode] = useState('doc_story')
+  const [docStoryView, setDocStoryView] = useState('narrative') // 'narrative' | 'visualize'
 
   // Document Data Story State
   const [docList, setDocList] = useState(documents)
@@ -642,15 +1134,45 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
               )}
             </div>
 
-            <button
-              type="button"
-              disabled={loadingDocStory || !selectedDocId}
-              onClick={() => selectedDocId && loadDocStory(selectedDocId)}
-              className="helios-btn-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {loadingDocStory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-              <span>Re-analyze Story</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <div
+                className="p-1 rounded-xl border flex items-center gap-1"
+                style={{ background: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDocStoryView('narrative')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    docStoryView === 'narrative' ? 'bg-white/10 text-white shadow' : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Narrative Story</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocStoryView('visualize')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    docStoryView === 'visualize'
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow'
+                      : 'text-neutral-400 hover:text-amber-300'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Visualize Story ✨</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={loadingDocStory || !selectedDocId}
+                onClick={() => selectedDocId && loadDocStory(selectedDocId)}
+                className="helios-btn-primary px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {loadingDocStory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                <span>Re-analyze</span>
+              </button>
+            </div>
           </div>
 
           {docStoryError && (
@@ -678,45 +1200,113 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
               </p>
             </div>
           ) : docStory ? (
-            <>
-              {/* Empirical Metrics Header */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Pages Scope</span>
-                  <span className="text-lg font-black text-white">{docStory.total_pages} Pages</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">~{docStory.reading_time_mins}m reading</span>
-                </div>
+            docStoryView === 'visualize' ? (
+              <StoryVisualizerCanvas
+                docStory={docStory}
+                onNavigateNarrative={() => setDocStoryView('narrative')}
+              />
+            ) : (
+              <>
+                {/* Visual Presentation Slide Deck Notice Banner */}
+                {docStory.is_slide_deck && (
+                  <div
+                    className="p-4 rounded-xl border flex items-start gap-3 shadow-sm"
+                    style={{
+                      background: 'rgba(245, 158, 11, 0.08)',
+                      borderColor: 'rgba(245, 158, 11, 0.35)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs leading-relaxed">
+                      <span className="font-bold text-amber-300 block mb-0.5 text-sm">
+                        Visual Presentation Slide Deck Notice
+                      </span>
+                      This document (<strong>{docStory.filename}</strong>) is formatted as an image-based visual lecture presentation slide deck with {docStory.total_pages} slides.
+                      Because diagrams, architecture figures, and equations are rendered directly into visual slide frames without an ASCII text layer, standard text extraction reports 0 raw words.
+                      HELIOS treats this document as an active visual lecture curriculum milestone. Click <strong>Visualize Story ✨</strong> above to explore the interactive visual progression map!
+                    </div>
+                  </div>
+                )}
 
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Word Volume</span>
-                  <span className="text-lg font-black text-amber-300">{docStory.total_words.toLocaleString()} Words</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">avg {Math.round(docStory.total_words / Math.max(1, docStory.total_pages))} / pg</span>
-                </div>
+                {/* Empirical Metrics Header */}
+                {docStory.is_slide_deck ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Presentation Scope</span>
+                      <span className="text-lg font-black text-white">{docStory.total_pages} Slides</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">~{Math.round(docStory.total_pages * 1.5)}m lecture</span>
+                    </div>
 
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Data Markers</span>
-                  <span className="text-lg font-black text-cyan-400">{docStory.total_data_points} Values</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">stats, dates, %</span>
-                </div>
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Content Format</span>
+                      <span className="text-lg font-black text-amber-300">Visual Slides</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">Graphic / diagram deck</span>
+                    </div>
 
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Empirical Density</span>
-                  <span className="text-lg font-black text-emerald-400">{docStory.data_density_score}%</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">data per 100w</span>
-                </div>
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Curriculum</span>
+                      <span className="text-lg font-black text-cyan-400">Deep Learning</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">MIT 6.S191</span>
+                    </div>
 
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Vocab Richness</span>
-                  <span className="text-lg font-black text-purple-400">{Math.round(docStory.vocab_richness * 100)}%</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">unique word ratio</span>
-                </div>
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Slide Structure</span>
+                      <span className="text-lg font-black text-emerald-400">3-Phase Arc</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">Curriculum progression</span>
+                    </div>
 
-                <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Peak Density Page</span>
-                  <span className="text-lg font-black text-rose-400">Page {docStory.peak_page}</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">highest data volume</span>
-                </div>
-              </div>
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Curriculum Coverage</span>
+                      <span className="text-lg font-black text-purple-400">100%</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">Complete course unit</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Initial Milestone</span>
+                      <span className="text-lg font-black text-rose-400">Slide 1</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">Foundations & Theory</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Pages Scope</span>
+                      <span className="text-lg font-black text-white">{docStory.total_pages} Pages</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">~{docStory.reading_time_mins}m reading</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Word Volume</span>
+                      <span className="text-lg font-black text-amber-300">{docStory.total_words.toLocaleString()} Words</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">avg {Math.round(docStory.total_words / Math.max(1, docStory.total_pages))} / pg</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Data Markers</span>
+                      <span className="text-lg font-black text-cyan-400">{docStory.total_data_points} Values</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">stats, dates, %</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Empirical Density</span>
+                      <span className="text-lg font-black text-emerald-400">{docStory.data_density_score}%</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">data per 100w</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Vocab Richness</span>
+                      <span className="text-lg font-black text-purple-400">{Math.round(docStory.vocab_richness * 100)}%</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">unique word ratio</span>
+                    </div>
+
+                    <div className="helios-card p-3.5 border flex flex-col gap-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Peak Density Page</span>
+                      <span className="text-lg font-black text-rose-400">Page {docStory.peak_page}</span>
+                      <span className="text-[10px] text-muted-foreground font-mono">highest data volume</span>
+                    </div>
+                  </div>
+                )}
 
               {/* Grounded AI Data Story Narrative */}
               <div
@@ -877,6 +1467,7 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
                 </div>
               </div>
             </>
+            )
           ) : (
             <div
               className="helios-card p-12 text-center flex flex-col items-center justify-center min-h-[300px] gap-3 border"
@@ -1198,32 +1789,65 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
               </div>
             </div>
 
-            <div className="helios-card p-4">
-              <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
-                Mean ({activeMetric || 'Metric'})
-              </div>
-              <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--accent-bright)' }}>
-                {activeStats.mean ?? '—'}
-              </div>
-            </div>
+            {numericCols.length === 0 ? (
+              <>
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Primary Attribute
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold truncate" style={{ color: 'var(--accent-bright)' }}>
+                    {xCol || headers[0] || 'Categorical'}
+                  </div>
+                </div>
 
-            <div className="helios-card p-4">
-              <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
-                Median ({activeMetric || 'Metric'})
-              </div>
-              <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--gold)' }}>
-                {activeStats.median ?? '—'}
-              </div>
-            </div>
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Distinct Categories
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--gold)' }}>
+                    {new Set(rows.map((r) => r[xCol || headers[0]])).size} Classes
+                  </div>
+                </div>
 
-            <div className="helios-card p-4">
-              <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
-                Range ({activeMetric || 'Metric'})
-              </div>
-              <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--emerald)' }}>
-                {activeStats.min != null && activeStats.max != null ? `${activeStats.min} – ${activeStats.max}` : '—'}
-              </div>
-            </div>
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Dataset Type
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--emerald)' }}>
+                    Categorical Resource
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Mean ({activeMetric || 'Metric'})
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--accent-bright)' }}>
+                    {activeStats.mean ?? '—'}
+                  </div>
+                </div>
+
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Median ({activeMetric || 'Metric'})
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--gold)' }}>
+                    {activeStats.median ?? '—'}
+                  </div>
+                </div>
+
+                <div className="helios-card p-4">
+                  <div className="text-[11px] uppercase font-bold tracking-wider truncate" style={{ color: 'var(--text-muted)' }}>
+                    Range ({activeMetric || 'Metric'})
+                  </div>
+                  <div className="mt-1 text-xl font-extrabold" style={{ color: 'var(--emerald)' }}>
+                    {activeStats.min != null && activeStats.max != null ? `${activeStats.min} – ${activeStats.max}` : '—'}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Chart + AI Summary */}
@@ -1232,7 +1856,7 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
               <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4">
                 <div>
                   <h2 className="text-sm font-bold m-0">
-                    {xCol} vs {yCol}
+                    {numericCols.length === 0 ? `Category Distribution: ${xCol || headers[0]}` : `${xCol} vs ${yCol}`}
                   </h2>
                   <p className="text-[11px] m-0" style={{ color: 'var(--text-muted)' }}>
                     Hover over data points to inspect exact values

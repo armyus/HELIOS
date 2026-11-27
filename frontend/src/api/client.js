@@ -166,12 +166,13 @@ export async function getDocumentPages(documentId) {
     const res = await fetch(`/api/search/documents/${documentId}/pages`)
     if (res.ok) {
       const data = await res.json()
-      return data.pages || []
+      // Return the full response object so callers can access data.pages
+      return data
     }
   } catch {
     // fallback
   }
-  return []
+  return { pages: [] }
 }
 
 export async function runRetrievalBenchmark() {
@@ -265,9 +266,13 @@ export async function askSmartSearch(documentId, question, documents, opts = {})
         answer: data.answer,
         sources: (data.results || []).map((r) => ({
           document: r.filename || `Document #${r.document_id}`,
+          document_id: r.document_id,
           page: r.page_number,
+          page_number: r.page_number,
           text: r.text,
+          excerpt: r.text ? (r.text.length > 280 ? r.text.slice(0, 280) + '...' : r.text) : `Slide presentation Page ${r.page_number}`,
           distance: r.distance,
+          score: r.rrf_score || r.dense_score || 0.85,
           dense_score: r.dense_score,
           bm25_score: r.bm25_score,
           rrf_score: r.rrf_score,

@@ -70,6 +70,14 @@ def initialize_database() -> None:
     )
 
     # Lecture Sync extracted visual frames (diagrams, equations, graphs, slides, whiteboard)
+    try:
+        # Recreate table if legacy column 'image_url' exists
+        cols = {r[1] for r in connection.execute("PRAGMA table_info(lecture_visuals)").fetchall()}
+        if cols and "image_url" in cols:
+            connection.execute("DROP TABLE lecture_visuals")
+    except Exception:
+        pass
+
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS lecture_visuals (
@@ -78,10 +86,10 @@ def initialize_database() -> None:
             timestamp REAL NOT NULL,
             visual_type TEXT NOT NULL DEFAULT 'slide',
             title TEXT NOT NULL,
-            description TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
             ocr_text TEXT DEFAULT '',
             latex TEXT DEFAULT '',
-            image_path TEXT NOT NULL,
+            image_path TEXT NOT NULL DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (lecture_id) REFERENCES lectures(id) ON DELETE CASCADE
         )
