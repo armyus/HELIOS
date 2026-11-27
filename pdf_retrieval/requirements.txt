@@ -1,0 +1,12 @@
+# V0 — PDF Discovery
+pytest
+
+# V1 — Text Extraction + Keyword Search
+PyMuPDF
+
+# V2/V3/V5 — Embeddings, Dense Vector Index, & BM25
+sentence-transformers
+numpy
+
+# V6 — Web Dashboard UI
+Flask
