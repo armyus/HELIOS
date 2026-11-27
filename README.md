@@ -1,4 +1,4 @@
-# HELIOS
+﻿# HELIOS
 
 HELIOS is an AI-powered study workspace for turning learning materials into searchable, useful study support. The project combines a React dashboard with a FastAPI backend and a local document-search pipeline.
 

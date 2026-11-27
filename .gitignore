@@ -23,3 +23,8 @@ Thumbs.db
 
 # Uploaded/generated files
 uploads/
+
+# SQLite database
+backend/*.db
+
+backend/chroma_db/
