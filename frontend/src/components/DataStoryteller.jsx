@@ -320,7 +320,7 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
 
   // Document Data Story State
   const [docList, setDocList] = useState(documents)
-  const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || 1)
+  const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || null)
   const [docStory, setDocStory] = useState(null)
   const [loadingDocStory, setLoadingDocStory] = useState(false)
   const [docStoryError, setDocStoryError] = useState('')
@@ -607,32 +607,45 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
                 Target PDF Document:
               </span>
 
-              <select
-                value={selectedDocId}
-                onChange={(e) => {
-                  const id = Number(e.target.value)
-                  setSelectedDocId(id)
-                  loadDocStory(id)
-                }}
-                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border outline-none max-w-lg cursor-pointer"
-                style={{
-                  background: 'var(--bg-input)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {docList.map((d) => (
-                  <option key={d.document_id || d.id} value={d.document_id || d.id}>
-                    📄 {d.filename} ({d.pages || d.page_count || 1} pages)
-                  </option>
-                ))}
-              </select>
+              {docList.length > 0 ? (
+                <select
+                  value={selectedDocId || ''}
+                  onChange={(e) => {
+                    const id = Number(e.target.value)
+                    setSelectedDocId(id)
+                    loadDocStory(id)
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border outline-none max-w-lg cursor-pointer"
+                  style={{
+                    background: 'var(--bg-input)',
+                    borderColor: 'var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {docList.map((d) => (
+                    <option key={d.document_id || d.id} value={d.document_id || d.id}>
+                      📄 {d.filename} ({d.pages || d.page_count || 1} pages)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span
+                  className="px-3 py-1.5 rounded-lg text-xs border font-medium"
+                  style={{
+                    background: 'var(--bg-input)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  No documents uploaded yet (Upload in Smart Search)
+                </span>
+              )}
             </div>
 
             <button
               type="button"
-              disabled={loadingDocStory}
-              onClick={() => loadDocStory(selectedDocId)}
+              disabled={loadingDocStory || !selectedDocId}
+              onClick={() => selectedDocId && loadDocStory(selectedDocId)}
               className="helios-btn-primary px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {loadingDocStory ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
@@ -864,7 +877,20 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
                 </div>
               </div>
             </>
-          ) : null}
+          ) : (
+            <div
+              className="helios-card p-12 text-center flex flex-col items-center justify-center min-h-[300px] gap-3 border"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <BookOpen className="w-10 h-10 mb-2 opacity-30" style={{ color: 'var(--accent)' }} />
+              <h3 className="text-base font-bold m-0" style={{ color: 'var(--text-primary)' }}>
+                No Documents Available for Data Story
+              </h3>
+              <p className="text-xs max-w-md m-0" style={{ color: 'var(--text-secondary)' }}>
+                Upload research papers or study materials in Smart Search to extract their empirical narrative and interactive data markers.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
