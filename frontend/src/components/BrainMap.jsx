@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BrainMapView } from './BrainMapView';
 
-const BRAIN_GRAPH_STORAGE_KEY = 'helios_brain_graph_v1';
+const BRAIN_GRAPH_STORAGE_KEY = 'helios_brain_graph_v2'; // bumped to v2 to wipe any stale demo graph
+
+// Known fake/demo document names from old sessions — always discard graphs that contain them
+const FAKE_DOC_NAMES = ['Operating_Systems.pdf', 'Database_Systems.pdf', 'Distributed_Systems.pdf', 'biology.pdf'];
 
 export default function BrainMap({
   documents = [],
@@ -16,7 +19,11 @@ export default function BrainMap({
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.nodes) && Array.isArray(parsed.triples) && parsed.nodes.length > 0) {
-          return parsed;
+          // Reject any graph that contains fake/demo document nodes from old sessions
+          const hasFakeDoc = parsed.nodes.some((n) =>
+            FAKE_DOC_NAMES.some((fake) => (n.label || '').includes(fake))
+          );
+          if (!hasFakeDoc) return parsed;
         }
       }
     } catch {
