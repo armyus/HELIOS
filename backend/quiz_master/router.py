@@ -1,7 +1,5 @@
-import json
 import random
 import re
-from pathlib import Path
 from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -9,7 +7,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from backend.core.database import get_connection, initialize_database
 from backend.core.gemini_client import generate_json
-from backend.lecture_sync.visual_extractor import extract_lecture_visuals
 
 router = APIRouter(prefix="/api/quiz", tags=["Quiz Master"])
 
@@ -282,218 +279,416 @@ def generate_quiz(payload: QuizRequest):
     )
 
 
-# --- Fog of War Mindmap Models & Endpoints ---
+# ============================================================================
+# FOG OF WAR: LECTURE-SYNCED STORY CAMPAIGN & PROGRESSIVE UNLOCK ENGINE
+# ============================================================================
 
-
-class FogMilestone(BaseModel):
-    milestone_id: int
-    topic: str
+class CampaignVisual(BaseModel):
+    id: int
     timestamp: float
-    slide_image_url: str
-    equations: str = ""
+    visual_type: str
+    title: str
+    description: str
+    ocr_text: Optional[str] = None
+    latex: Optional[str] = None
+    image_url: str
+
+
+class CampaignStage(BaseModel):
+    stage_id: int
+    stage_number: int
+    title: str
+    timestamp_start: float
+    timestamp_end: float
+    timestamp_label: str
     summary: str
-    is_locked: bool
-    passing_score_pct: int = 66
-    questions: List[QuizQuestion]
+    concept_keyword: str
+    visual: Optional[CampaignVisual] = None
+    question: QuizQuestion
 
 
-class FogMindmapResponse(BaseModel):
+class CampaignRequest(BaseModel):
+    source_type: Literal["lecture", "document"] = "lecture"
+    source_id: int = Field(..., ge=1)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    stage_count: Optional[int] = Field(None, ge=3, le=20)
+
+
+class CampaignResponse(BaseModel):
     success: bool
-    lecture_id: int
-    lecture_title: str
-    unlocked_milestone: int
-    total_milestones: int
-    milestones: List[FogMilestone]
+    source_type: str
+    source_id: int
+    source_title: str
+    total_stages: int
+    duration: float
+    stages: List[CampaignStage]
 
 
-class FogUnlockRequest(BaseModel):
-    lecture_id: int
-    milestone_id: int
-    answers: Dict[str, str]
-
-
-@router.get("/fog-map/{lecture_id}", response_model=FogMindmapResponse)
-def get_fog_mindmap(lecture_id: int):
-    """
-    Constructs an interactive 'Fog of War' lecture progression mindmap backed by the
-    professor's actual extracted slides, video timestamps, and topic mastery checkpoints.
-    """
+def _build_lecture_campaign(
+    lecture_id: int, difficulty: str = "medium", stage_count: Optional[int] = None
+) -> CampaignResponse:
     connection = get_connection()
     try:
-        lecture = connection.execute(
-            "SELECT id, filename, file_path, duration FROM lectures WHERE id = ?",
-            (lecture_id,),
-        ).fetchone()
-
-        if not lecture:
+        lec = connection.execute("SELECT * FROM lectures WHERE id = ?", (lecture_id,)).fetchone()
+        if not lec:
             raise HTTPException(status_code=404, detail=f"Lecture #{lecture_id} not found.")
 
-        # Ensure user progress record exists
-        prog = connection.execute(
-            "SELECT unlocked_milestone FROM quiz_fog_progress WHERE lecture_id = ?",
+        visuals = connection.execute(
+            "SELECT * FROM lecture_visuals WHERE lecture_id = ? ORDER BY timestamp ASC",
             (lecture_id,),
-        ).fetchone()
-        if not prog:
-            connection.execute(
-                "INSERT INTO quiz_fog_progress (lecture_id, unlocked_milestone) VALUES (?, 1)",
-                (lecture_id,),
-            )
-            connection.commit()
-            unlocked_milestone = 1
+        ).fetchall()
+        segments = connection.execute(
+            "SELECT * FROM lecture_segments WHERE lecture_id = ? ORDER BY segment_index ASC",
+            (lecture_id,),
+        ).fetchall()
+
+        duration = float(lec["duration"] or (segments[-1]["end_time"] if segments else 60.0))
+        filename_lower = lec["filename"].lower()
+        is_python = any(k in filename_lower for k in ["python", "cs50", "code", "programming", "software", "script"])
+        is_physics = any(k in filename_lower for k in ["physics", "mechanic", "newton", "gravity", "kinemat", "motion"])
+
+        if is_python:
+            distractor_pool = [
+                "Recursive Depth-First Call Stack Resolution",
+                "Mutable Default Argument Side Effects",
+                "Lexical Scope and Variable Shadowing Protocol",
+                "Dynamic Duck Typing and Implicit Type Coercion",
+                "Exception Propagation Across Stack Frames",
+                "Generator State Retention and Lazy Evaluation",
+                "Polymorphic Class Inheritance and Method Resolution",
+                "Context Management Entry and Exit Protocols",
+                "Positional vs Keyword Parameter Unpacking",
+                "Regular Expression Greedy Pattern Matching",
+                "String Immutability and Memory Interning",
+                "List Comprehension vs Generator Expression Evaluation",
+            ]
+        elif is_physics:
+            distractor_pool = [
+                "Conservation of Relativistic Angular Momentum",
+                "Rotational Inertia and Torque Equilibrium State",
+                "Coulomb Electrostatic Potential Dissipation",
+                "Thermodynamic Entropy Increase in Open Isolated Systems",
+                "Doppler Frequency Shift in Non-Inertial Frames",
+                "Wave Packet Phase Velocity Dispersion",
+            ]
         else:
-            unlocked_milestone = int(prog["unlocked_milestone"])
-
-        # Fetch visuals; if empty, extract now
-        visual_rows = connection.execute(
-            """
-            SELECT id, timestamp, image_url, visual_type, title, extracted_text, equations
-            FROM lecture_visuals WHERE lecture_id = ? ORDER BY timestamp ASC
-            """,
-            (lecture_id,),
-        ).fetchall()
-
-        if not visual_rows:
-            v_items = extract_lecture_visuals(Path(lecture["file_path"]), lecture_id, float(lecture["duration"]))
-            visual_rows = connection.execute(
-                """
-                SELECT id, timestamp, image_url, visual_type, title, extracted_text, equations
-                FROM lecture_visuals WHERE lecture_id = ? ORDER BY timestamp ASC
-                """,
-                (lecture_id,),
-            ).fetchall()
-
-        # Fetch transcript segments to ground the quiz questions
-        segment_rows = connection.execute(
-            "SELECT start_time, end_time, text FROM lecture_segments WHERE lecture_id = ? ORDER BY start_time ASC",
-            (lecture_id,),
-        ).fetchall()
-
-        # Build progressive milestones
-        milestones: List[FogMilestone] = []
-        num_milestones = max(3, min(6, len(visual_rows)))
-
-        for idx in range(num_milestones):
-            m_id = idx + 1
-            is_locked = m_id > unlocked_milestone
-
-            v_row = visual_rows[idx] if idx < len(visual_rows) else visual_rows[-1]
-            timestamp = float(v_row["timestamp"]) if v_row else round(idx * 5.0, 2)
-            slide_url = v_row["image_url"] if v_row else ""
-            eqs = v_row["equations"] if v_row else ""
-            title = v_row["title"] if v_row else f"Topic {m_id}"
-
-            # Relevant transcript text for this milestone
-            nearby_texts = [
-                s["text"] for s in segment_rows
-                if abs(float(s["start_time"]) - timestamp) <= 15.0
-            ]
-            context_snippet = " ".join(nearby_texts) or f"Milestone {m_id} concept discussions and core theory."
-
-            # Construct 3 milestone-specific quiz questions
-            sample_mcqs = [
-                QuizQuestion(
-                    question=f"What is the foundational concept discussed in '{title}' at {int(timestamp)}s?",
-                    options={
-                        "A": f"Core principles regarding {title}",
-                        "B": "Unrelated tangential speculation",
-                        "C": "Alternative disproven hypothesis",
-                        "D": "Preliminary measurement noise",
-                    },
-                    correct_answer="A",
-                    explanation=f"Discussed directly in the lecture at timestamp {int(timestamp)}s.",
-                ),
-                QuizQuestion(
-                    question=f"Which equation or governing law applies to the {title} phase?",
-                    options={
-                        "A": "Standard linear approximation",
-                        "B": eqs or "F = ma (Newton's Second Law)",
-                        "C": "Random Brownian displacement",
-                        "D": "Static constant zero",
-                    },
-                    correct_answer="B",
-                    explanation=f"Presented on the professor's visual slide at {int(timestamp)}s.",
-                ),
-                QuizQuestion(
-                    question="How does this milestone directly connect to the next stage of the lecture?",
-                    options={
-                        "A": "It builds the theoretical basis for subsequent derivation.",
-                        "B": "It contradicts previous findings and resets.",
-                        "C": "It is completely discarded.",
-                        "D": "It serves solely as historical trivia.",
-                    },
-                    correct_answer="A",
-                    explanation="Academic lecture progression builds cumulatively across topics.",
-                ),
+            distractor_pool = [
+                "Hierarchical Concept Dependency Mapping",
+                "Empirical Observation Validation Protocol",
+                "Systematic Hypothesis Falsification Process",
+                "Inductive Logical Reasoning Framework",
+                "Categorical Classification Abstraction Boundary",
+                "Multivariate Factor Correlation Threshold",
             ]
 
-            milestones.append(
-                FogMilestone(
-                    milestone_id=m_id,
-                    topic=title,
-                    timestamp=timestamp,
-                    slide_image_url=slide_url,
-                    equations=eqs,
-                    summary=f"Key lecture milestone at {int(timestamp)}s covering foundational properties, professor equations, and visual diagrams.",
-                    is_locked=is_locked,
-                    passing_score_pct=66,
-                    questions=sample_mcqs,
+        stages: List[CampaignStage] = []
+
+        if visuals:
+            if stage_count:
+                target_count = min(stage_count, len(visuals))
+            elif duration > 36000:  # > 10 hours (mega-lectures)
+                target_count = min(20, len(visuals))
+            elif duration > 14400:  # > 4 hours
+                target_count = min(15, len(visuals))
+            elif duration > 7200:  # > 2 hours
+                target_count = min(12, len(visuals))
+            elif duration > 3600:
+                target_count = min(8, len(visuals))
+            else:
+                target_count = min(5, len(visuals))
+
+            step = max(1, len(visuals) // target_count)
+            chosen_visuals = visuals[::step][:target_count]
+
+            for idx, v in enumerate(chosen_visuals):
+                t_start = 0.0 if idx == 0 else float(chosen_visuals[idx - 1]["timestamp"])
+                t_end = float(v["timestamp"]) if idx < len(chosen_visuals) - 1 else duration
+                if t_end <= t_start:
+                    t_end = t_start + max(10.0, (duration - t_start) / max(1, target_count - idx))
+
+                window_segs = [
+                    s["text"] for s in segments
+                    if t_start <= s["start_time"] <= t_end
+                ]
+                window_text = " ".join(window_segs[:25]) if window_segs else (v["ocr_text"] or v["description"] or "Lecture milestone")
+
+                m_start, s_start = int(t_start // 60), int(t_start % 60)
+                m_end, s_end = int(t_end // 60), int(t_end % 60)
+                time_label = f"{m_start:02d}:{s_start:02d} → {m_end:02d}:{s_end:02d}"
+
+                raw_title = v["title"]
+                if "Lecture Slide Presentation" in raw_title or "Mathematical Equation Formulation" in raw_title:
+                    ctx_sample = ((v["ocr_text"] or "") + " " + (v["description"] or "")).lower()
+                    # CS50/programming-specific topic inference from slide OCR
+                    if any(k in ctx_sample for k in ["this course", "harvard", "welcome", "intro", "cs50"]):
+                        clean_title = "Introduction to Programming & Python Syntax"
+                    elif any(k in ctx_sample for k in ["hello", "breath", "person's name", "print("]):
+                        clean_title = "Functions, String Arguments & Return Values"
+                    elif any(k in ctx_sample for k in ["step back", "assertions", "more code", "logic", "boolean"]):
+                        clean_title = "Conditional Logic & Unit Assertions"
+                    elif any(k in ctx_sample for k in ["assertion", "value error", "exception", "try:", "except"]):
+                        clean_title = "Assertions, Error Handling & Exceptions"
+                    elif any(k in ctx_sample for k in ["class", "student", "object", "oop", "__init__"]):
+                        clean_title = "Object-Oriented Programming & Classes"
+                    elif any(k in ctx_sample for k in ["self", "hats", "method", "instance", "@property"]):
+                        clean_title = "Class Methods, Attributes & The 'self' Keyword"
+                    elif any(k in ctx_sample for k in ["pdf", "publish", "share", "library", "file", "csv"]):
+                        clean_title = "Libraries, Modules & File I/O Operations"
+                    elif any(k in ctx_sample for k in ["loop", "while", "for", "meow", "escape", "range("]):
+                        clean_title = "Iteration, Loops & String Formatting"
+                    elif any(k in ctx_sample for k in ["list", "dict", "tuple", "set", "append", "sort"]):
+                        clean_title = "Data Structures: Lists, Dicts & Tuples"
+                    elif any(k in ctx_sample for k in ["recursion", "recursive", "fibonacci", "factorial"]):
+                        clean_title = "Recursion & Recursive Problem Solving"
+                    elif any(k in ctx_sample for k in ["regex", "regular expression", "re.", "pattern"]):
+                        clean_title = "Regular Expressions & Pattern Matching"
+                    elif any(k in ctx_sample for k in ["test", "unit test", "pytest", "assert"]):
+                        clean_title = "Unit Testing & Test-Driven Development"
+                    elif any(k in ctx_sample for k in ["api", "request", "json", "http", "url"]):
+                        clean_title = "APIs, HTTP Requests & JSON Data"
+                    elif any(k in ctx_sample for k in ["sql", "database", "table", "query", "sqlite"]):
+                        clean_title = "Databases, SQL & Data Persistence"
+                    elif any(k in ctx_sample for k in ["decorator", "@", "closure", "lambda", "generator"]):
+                        clean_title = "Decorators, Closures & Generators"
+                    elif any(k in ctx_sample for k in ["inherit", "super()", "polymorphi", "abstract"]):
+                        clean_title = "Inheritance, Polymorphism & Abstract Classes"
+                    elif any(k in ctx_sample for k in ["global", "constant", "scope", "namespace"]):
+                        clean_title = "Variable Scope, Constants & Namespaces"
+                    elif any(k in ctx_sample for k in ["def ", "return", "parameter", "argument"]):
+                        clean_title = "Function Definitions & Parameters"
+                    elif any(k in ctx_sample for k in ["int", "float", "str", "type", "cast"]):
+                        clean_title = "Data Types, Casting & Type Checking"
+                    else:
+                        clean_title = f"Lecture Module #{idx + 1}"
+                else:
+                    clean_title = raw_title.split("(")[0].strip() or f"Module #{idx + 1}"
+
+                chapter_title = f"Chapter {idx + 1}: {clean_title}"
+
+                target_term = clean_title
+                correct_opt = f"{clean_title} — {v['description'][:55]}" if v["description"] else clean_title
+
+                random.seed(int(v["timestamp"]) + idx)
+                valid_distractors = [d for d in distractor_pool if d.lower() not in clean_title.lower()]
+                distractors = random.sample(valid_distractors, min(3, len(valid_distractors)))
+                choices = [correct_opt] + distractors
+                random.shuffle(choices)
+                letters = ["A", "B", "C", "D"]
+                opt_map = dict(zip(letters, choices))
+                correct_letter = letters[choices.index(correct_opt)]
+
+                has_real_math = (
+                    bool(v["latex"])
+                    and any(op in v["latex"] for op in ["=", "\\frac", "\\int", "\\sum", "^", "\\vec", "\\cdot"])
+                    and not any(kw in v["latex"].lower() for kw in [
+                        "def ", "solve", "print", "class", "import", "return",
+                        "\\alpha x", "\\beta x", "\\gamma", "\\epsilon",
+                        "alpha x", "beta x",
+                    ])
+                    and not any(kw in (v["ocr_text"] or "").lower() for kw in [
+                        "def ", "print(", "class ", "import ", "for ", "while ",
+                        "if ", "elif", "return", "input(", "try:", "except",
+                    ])
                 )
-            )
 
-        return FogMindmapResponse(
+                if has_real_math:
+                    q_text = (
+                        f"In Chapter {idx + 1} ({time_label}), the professor formulates equation $${v['latex']}$$. "
+                        f"What scientific or mathematical concept does this expression represent?"
+                    )
+                elif is_python:
+                    q_text = (
+                        f"According to the lecture instruction in Chapter {idx + 1} ({time_label}), "
+                        f"which core programming concept or Python mechanism is demonstrated on the lecture slide?"
+                    )
+                else:
+                    q_text = (
+                        f"According to the lecture instruction in Chapter {idx + 1} ({time_label}), "
+                        f"which core academic principle is primarily analyzed on the slide?"
+                    )
+
+                explanation = (
+                    f"Covered at timestamp {time_label} and on Slide #{idx + 1} ({v['title']}): "
+                    f"\"{v['description'][:140]}\""
+                )
+
+                stages.append(
+                    CampaignStage(
+                        stage_id=idx + 1,
+                        stage_number=idx + 1,
+                        title=chapter_title,
+                        timestamp_start=round(t_start, 2),
+                        timestamp_end=round(t_end, 2),
+                        timestamp_label=time_label,
+                        summary=v["description"][:160] if v["description"] else "Key concepts covered by the professor in this lecture section.",
+                        concept_keyword=target_term,
+                        visual=CampaignVisual(
+                            id=v["id"],
+                            timestamp=float(v["timestamp"]),
+                            visual_type=v["visual_type"],
+                            title=v["title"],
+                            description=v["description"],
+                            ocr_text=v["ocr_text"],
+                            latex=v["latex"],
+                            image_url=f"/api/lecture/visuals/{v['id']}/image",
+                        ),
+                        question=QuizQuestion(
+                            question=q_text,
+                            options=opt_map,
+                            correct_answer=correct_letter,
+                            explanation=explanation,
+                        ),
+                    )
+                )
+        else:
+            if stage_count:
+                total_chapters = stage_count
+            elif duration > 36000:
+                total_chapters = 20
+            elif duration > 14400:
+                total_chapters = 15
+            elif duration > 7200:
+                total_chapters = 12
+            elif duration > 3600:
+                total_chapters = 8
+            else:
+                total_chapters = 4
+
+            seg_chunk_size = max(1, len(segments) // total_chapters)
+            for idx in range(total_chapters):
+                chunk = segments[idx * seg_chunk_size : (idx + 1) * seg_chunk_size]
+                if not chunk:
+                    continue
+                t_start = chunk[0]["start_time"]
+                t_end = chunk[-1]["end_time"]
+                m_start, s_start = int(t_start // 60), int(t_start % 60)
+                m_end, s_end = int(t_end // 60), int(t_end % 60)
+                time_label = f"{m_start:02d}:{s_start:02d} → {m_end:02d}:{s_end:02d}"
+
+                chunk_text = " ".join(s["text"] for s in chunk[:15])
+                q_list = _generate_local_questions(lec["filename"], chunk_text, 1, "mcq")
+                q = q_list[0] if q_list else QuizQuestion(
+                    question=f"What principle is discussed in Chapter {idx + 1} ({time_label})?",
+                    options={"A": "Core Topic", "B": "Alternate 1", "C": "Alternate 2", "D": "Alternate 3"},
+                    correct_answer="A",
+                    explanation=f"Discussed in lecture interval {time_label}."
+                )
+
+                stages.append(
+                    CampaignStage(
+                        stage_id=idx + 1,
+                        stage_number=idx + 1,
+                        title=f"Chapter {idx + 1}: Speech Timeline ({time_label})",
+                        timestamp_start=round(t_start, 2),
+                        timestamp_end=round(t_end, 2),
+                        timestamp_label=time_label,
+                        summary=chunk_text[:140] if chunk_text else "Transcript dialogue from this time window.",
+                        concept_keyword=f"Chapter {idx + 1}",
+                        visual=None,
+                        question=q,
+                    )
+                )
+
+        return CampaignResponse(
             success=True,
-            lecture_id=lecture_id,
-            lecture_title=lecture["filename"],
-            unlocked_milestone=unlocked_milestone,
-            total_milestones=len(milestones),
-            milestones=milestones,
+            source_type="lecture",
+            source_id=lecture_id,
+            source_title=lec["filename"],
+            total_stages=len(stages),
+            duration=duration,
+            stages=stages,
         )
     finally:
         connection.close()
 
 
-@router.post("/fog-map/unlock")
-def unlock_fog_milestone(payload: FogUnlockRequest):
-    """
-    Evaluates quiz answers for a specific milestone. If passed (>= 66%),
-    clears the Fog of War and unlocks the subsequent milestone.
-    """
+def _build_document_campaign(
+    document_id: int, difficulty: str = "medium", stage_count: Optional[int] = None
+) -> CampaignResponse:
     connection = get_connection()
     try:
-        mindmap = get_fog_mindmap(payload.lecture_id)
-        target_m = next((m for m in mindmap.milestones if m.milestone_id == payload.milestone_id), None)
-        if not target_m:
-            raise HTTPException(status_code=404, detail="Milestone not found.")
+        doc = connection.execute("SELECT id, filename FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if not doc:
+            raise HTTPException(status_code=404, detail=f"Document #{document_id} not found.")
+        pages = connection.execute(
+            "SELECT page_number, text FROM document_pages WHERE document_id = ? ORDER BY page_number ASC",
+            (document_id,),
+        ).fetchall()
+        if not pages:
+            raise HTTPException(status_code=400, detail="Document has no ingested pages.")
 
-        total_q = len(target_m.questions)
-        correct_count = 0
-        for idx, q in enumerate(target_m.questions):
-            user_ans = payload.answers.get(str(idx), "").strip().upper()
-            if user_ans == q.correct_answer:
-                correct_count += 1
+        if stage_count:
+            total_chapters = min(stage_count, len(pages))
+        elif len(pages) > 20:
+            total_chapters = min(10, len(pages))
+        elif len(pages) > 8:
+            total_chapters = min(6, len(pages))
+        else:
+            total_chapters = min(4, len(pages))
 
-        score_pct = int(round((correct_count / max(1, total_q)) * 100))
-        passed = score_pct >= target_m.passing_score_pct
+        page_chunk = max(1, len(pages) // total_chapters)
+        stages: List[CampaignStage] = []
 
-        new_unlocked = mindmap.unlocked_milestone
-        if passed and payload.milestone_id >= mindmap.unlocked_milestone:
-            new_unlocked = payload.milestone_id + 1
-            connection.execute(
-                "UPDATE quiz_fog_progress SET unlocked_milestone = ?, updated_at = CURRENT_TIMESTAMP WHERE lecture_id = ?",
-                (new_unlocked, payload.lecture_id),
+        for idx in range(total_chapters):
+            p_slice = pages[idx * page_chunk : (idx + 1) * page_chunk]
+            if not p_slice:
+                continue
+            p_start = p_slice[0]["page_number"]
+            p_end = p_slice[-1]["page_number"]
+            page_label = f"Page {p_start}" if p_start == p_end else f"Pages {p_start}–{p_end}"
+            chunk_text = "\n".join(p["text"] for p in p_slice)
+
+            q_list = _generate_local_questions(doc["filename"], chunk_text, 1, "mcq")
+            q = q_list[0] if q_list else QuizQuestion(
+                question=f"Which concept is established in Chapter {idx + 1} ({page_label})?",
+                options={"A": "Primary Principle", "B": "Distractor B", "C": "Distractor C", "D": "Distractor D"},
+                correct_answer="A",
+                explanation=f"Found on {page_label} of {doc['filename']}."
             )
-            connection.commit()
 
-        return {
-            "success": True,
-            "passed": passed,
-            "score_pct": score_pct,
-            "correct_count": correct_count,
-            "total_questions": total_q,
-            "unlocked_milestone": new_unlocked,
-            "message": "Congratulations! You cleared the Fog of War and unlocked the next topic."
-            if passed
-            else f"Score {score_pct}% is below the 66% mastery requirement. Review the professor's slide and try again!",
-        }
+            stages.append(
+                CampaignStage(
+                    stage_id=idx + 1,
+                    stage_number=idx + 1,
+                    title=f"Chapter {idx + 1}: {page_label}",
+                    timestamp_start=float(p_start),
+                    timestamp_end=float(p_end),
+                    timestamp_label=page_label,
+                    summary=chunk_text[:140] if chunk_text else "Document excerpt from this chapter.",
+                    concept_keyword=f"Chapter {idx + 1}",
+                    visual=None,
+                    question=q,
+                )
+            )
+
+        return CampaignResponse(
+            success=True,
+            source_type="document",
+            source_id=document_id,
+            source_title=doc["filename"],
+            total_stages=len(stages),
+            duration=float(len(pages)),
+            stages=stages,
+        )
     finally:
         connection.close()
+
+
+@router.post("/campaign", response_model=CampaignResponse)
+def get_quiz_campaign(payload: CampaignRequest):
+    if payload.source_type == "lecture":
+        return _build_lecture_campaign(payload.source_id, payload.difficulty, payload.stage_count)
+    return _build_document_campaign(payload.source_id, payload.difficulty, payload.stage_count)
+
+
+@router.get("/campaign", response_model=CampaignResponse)
+def get_quiz_campaign_get(
+    source_type: Literal["lecture", "document"] = "lecture",
+    source_id: int = 1,
+    difficulty: Literal["easy", "medium", "hard"] = "medium",
+    stage_count: Optional[int] = None,
+):
+    if source_type == "lecture":
+        return _build_lecture_campaign(source_id, difficulty, stage_count)
+    return _build_document_campaign(source_id, difficulty, stage_count)
+
