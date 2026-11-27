@@ -475,58 +475,79 @@ export default function Dashboard({
         {/* 4. ACTIVE STUDY SESSION & CURRENT RESUME WIDGET */}
         {/* ========================================================================= */}
         <section className="helios-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 border" style={{ borderColor: 'var(--border-subtle)' }}>
-          <div className="flex-1 min-w-0">
-            <div
-              className="text-[11px] font-bold tracking-[0.14em] uppercase flex items-center gap-1.5"
-              style={{ color: 'var(--accent)' }}
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-              ACTIVE COURSE CONTEXT
-            </div>
+          {activeDocument ? (
+            <>
+              <div className="flex-1 min-w-0">
+                <div
+                  className="text-[11px] font-bold tracking-[0.14em] uppercase flex items-center gap-1.5"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                  ACTIVE COURSE CONTEXT
+                </div>
 
-            <h2 className="mt-2 text-lg sm:text-xl font-bold flex items-center gap-2.5 m-0">
-              <BookOpen className="w-5 h-5 shrink-0" style={{ color: 'var(--cyan)' }} />
-              <span>Operating Systems (CS-301)</span>
-            </h2>
+                <h2 className="mt-2 text-lg sm:text-xl font-bold flex items-center gap-2.5 m-0">
+                  <BookOpen className="w-5 h-5 shrink-0" style={{ color: 'var(--cyan)' }} />
+                  <span>{activeDocument.filename || `Document #${activeDocument.document_id}`}</span>
+                </h2>
 
-            <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
-              <span style={{ color: 'var(--text-secondary)' }}>
-                Chapter 6: Concurrency &amp; Locks · Active Textbook: os_three_easy_pieces.pdf
-              </span>
-              <span
-                className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
-                style={{
-                  background: 'var(--accent-soft)',
-                  borderColor: 'var(--accent-border)',
-                  color: 'var(--accent-bright)',
-                }}
+                <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    Active Study Material · Indexed &amp; Ready
+                  </span>
+                  <span
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
+                    style={{
+                      background: 'var(--accent-soft)',
+                      borderColor: 'var(--accent-border)',
+                      color: 'var(--accent-bright)',
+                    }}
+                  >
+                    100% Indexed
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('smart-search')}
+                className="helios-btn-primary inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm cursor-pointer shrink-0"
               >
-                82% Indexed
-              </span>
-            </div>
+                <Rocket className="w-4 h-4" />
+                Resume Session
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex-1 min-w-0">
+                <div
+                  className="text-[11px] font-bold tracking-[0.14em] uppercase flex items-center gap-1.5"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                  ACTIVE COURSE CONTEXT
+                </div>
 
-            <div
-              className="mt-4 h-2 w-full max-w-md rounded-full overflow-hidden"
-              style={{ background: 'var(--bg-card-elevated)' }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: '82%',
-                  background: 'linear-gradient(90deg, var(--accent), var(--accent-bright))',
-                }}
-              />
-            </div>
-          </div>
+                <h2 className="mt-2 text-lg sm:text-xl font-bold flex items-center gap-2.5 m-0" style={{ color: 'var(--text-muted)' }}>
+                  <BookOpen className="w-5 h-5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                  <span>No Active Course Document</span>
+                </h2>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('smart-search')}
-            className="helios-btn-primary inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm cursor-pointer shrink-0"
-          >
-            <Rocket className="w-4 h-4" />
-            Resume CS-301 Session
-          </button>
+                <div className="mt-2 text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
+                  Upload course notes or textbooks in Smart Search to start active mastery tracking.
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('smart-search')}
+                className="helios-btn-secondary inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm cursor-pointer shrink-0"
+              >
+                <UploadCloud className="w-4 h-4" />
+                Upload Course Notes
+              </button>
+            </>
+          )}
         </section>
 
         {/* ========================================================================= */}
