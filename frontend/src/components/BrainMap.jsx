@@ -130,11 +130,7 @@ export default function BrainMap({
 
       const lowerTopic = topicLabel.toLowerCase();
       // Generate topic-focused subset or adapted graph
-      const baseDocs = studyDocuments.length >= 2 ? studyDocuments : [
-        { id: 'os', fileName: 'Operating_Systems.pdf', title: 'Operating Systems' },
-        { id: 'db', fileName: 'Database_Systems.pdf', title: 'Database Systems' },
-        { id: 'dist', fileName: 'Distributed_Systems.pdf', title: 'Distributed Systems' },
-      ];
+      const baseDocs = studyDocuments.length >= 1 ? studyDocuments : [];
 
       const docNodes = baseDocs.slice(0, 3).map((d) => ({
         id: `doc-${d.id}`,
