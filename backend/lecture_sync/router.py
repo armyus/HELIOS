@@ -157,7 +157,7 @@ def _fetch_segments(connection, lecture_id: int) -> List[Segment]:
 
 
 @router.get("/list", response_model=LectureListResponse)
-async def list_lectures():
+def list_lectures():
     connection = get_connection()
     try:
         rows = connection.execute(
