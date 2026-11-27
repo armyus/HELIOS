@@ -23,8 +23,12 @@ Thumbs.db
 
 # Uploaded/generated files
 uploads/
+<<<<<<< HEAD
 
 # SQLite database
 backend/*.db
 
 backend/chroma_db/
+
+# Data Storyteller database and uploads
+backend/data_storyteller/storage/
