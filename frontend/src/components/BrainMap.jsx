@@ -118,12 +118,7 @@ export default function BrainMap({
           if (data && Array.isArray(data.nodes) && data.nodes.length > 0) {
             setBrainGraph(data);
             if (onActivity) {
-              onActivity({
-                title: `AI Brain Map Extracted: "${topicLabel}"`,
-                time: 'Just now',
-                type: 'search',
-                target: 'brain-map',
-              });
+              onActivity(`AI Brain Map Extracted: "${topicLabel}"`, 'search', 'brain-map');
             }
             return;
           }
@@ -231,12 +226,7 @@ export default function BrainMap({
 
       setBrainGraph(updatedGraph);
       if (onActivity) {
-        onActivity({
-          title: `Mapped Brain Triples for "${topicLabel}"`,
-          time: 'Just now',
-          type: 'search',
-          target: 'brain-map',
-        });
+        onActivity(`Mapped Brain Triples for "${topicLabel}"`, 'search', 'brain-map');
       }
     } catch (err) {
       setGraphError(err.message || 'Failed to extract graph. Please try another focus keyword.');
@@ -255,12 +245,11 @@ export default function BrainMap({
       onSelectDoc(docId);
     }
     if (onActivity) {
-      onActivity({
-        title: question ? `Queried: "${question.slice(0, 32)}…"` : `Inspected Page ${pageNumber}`,
-        time: 'Just now',
-        type: 'search',
-        target: 'smart-search',
-      });
+      onActivity(
+        question ? `Queried: "${question.slice(0, 32)}…"` : `Inspected Page ${pageNumber}`,
+        'search',
+        'smart-search'
+      );
     }
   };
 

@@ -878,7 +878,7 @@ export default function Dashboard({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                      {item.title}
+                      {typeof item.title === 'object' ? item.title?.title || 'Activity' : item.title}
                     </div>
                     <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
                       {item.time}

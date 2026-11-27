@@ -141,12 +141,27 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const pushActivity = (title, type, target) => {
-    setRecentActivity((prev) => [
-      { id: Date.now(), title, time: 'Just now', type, target },
-      ...prev.slice(0, 7),
-    ])
-  }
+  const pushActivity = (titleOrObj, type = 'search', target = 'dashboard') => {
+    let actObj;
+    if (typeof titleOrObj === 'object' && titleOrObj !== null) {
+      actObj = {
+        id: Date.now() + Math.random(),
+        title: typeof titleOrObj.title === 'string' ? titleOrObj.title : 'Activity recorded',
+        time: titleOrObj.time || 'Just now',
+        type: titleOrObj.type || 'search',
+        target: titleOrObj.target || 'dashboard',
+      };
+    } else {
+      actObj = {
+        id: Date.now() + Math.random(),
+        title: String(titleOrObj || 'Activity recorded'),
+        time: 'Just now',
+        type: type || 'search',
+        target: target || 'dashboard',
+      };
+    }
+    setRecentActivity((prev) => [actObj, ...prev.slice(0, 7)]);
+  };
 
   const handleDocumentAdded = (doc) => {
     setDocuments((prev) => [
