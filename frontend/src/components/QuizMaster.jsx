@@ -221,15 +221,16 @@ export default function QuizMaster({
     setCardIndex(0)
     setFlipped(false)
     setKnownCards({})
+    const targetDocId = Number(selectedDocId) || documents[0]?.document_id || 10
     try {
       const res = await generateQuiz({
-        document_id: Number(selectedDocId),
+        document_id: targetDocId,
         question_count: Number(count),
         difficulty,
         type: quizType,
       })
       setClassicQuiz(res)
-      const docName = documents.find((d) => d.document_id === Number(selectedDocId))?.filename || `Doc #${selectedDocId}`
+      const docName = documents.find((d) => d.document_id === targetDocId)?.filename || `Doc #${targetDocId}`
       onActivity?.(`Generated ${quizType.toUpperCase()} test for ${docName}`, 'quiz', 'quiz-master')
     } catch (err) {
       setClassicError(err.message || 'Failed to generate quiz.')

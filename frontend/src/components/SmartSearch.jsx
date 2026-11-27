@@ -15,6 +15,7 @@ import {
   ExternalLink,
   FileText,
   Filter,
+  Image as ImageIcon,
   Layers,
   Loader2,
   Play,
@@ -82,6 +83,7 @@ export default function SmartSearch({
   const [citedOnly, setCitedOnly] = useState(false)
   const [mobilePane, setMobilePane] = useState('qa') // 'qa' | 'reader'
   const [loadingPages, setLoadingPages] = useState(false)
+  const [readerTab, setReaderTab] = useState('citation') // 'citation' | 'slide' | 'full'
 
   const [messages, setMessages] = useState([
     {
@@ -227,6 +229,32 @@ export default function SmartSearch({
     return set
   }, [currentCitations, activeDoc])
 
+  // Active grounded citation object for focused display
+  const activeCitation = useMemo(() => {
+    if (activeCitationId) {
+      const found = currentCitations.find((c, idx) => {
+        const citId = c.id || `cit-${c.page || c.page_number || 1}-${c.document_id || ''}-${idx + 1}`
+        return citId === activeCitationId || c.id === activeCitationId
+      })
+      if (found) return found
+    }
+    // If active page has a citation, default to that citation
+    if (activeDoc && activePageObj) {
+      const pageCit = currentCitations.find((c) => {
+        const matchDoc = !c.document_id || c.document_id === activeDoc.document_id
+        return matchDoc && (c.page === activePageObj.page_number || c.page_number === activePageObj.page_number)
+      })
+      if (pageCit) return pageCit
+    }
+    return currentCitations.length > 0 ? currentCitations[0] : null
+  }, [activeCitationId, currentCitations, activeDoc, activePageObj])
+
+  const activeCitationIndex = useMemo(() => {
+    if (!activeCitation) return 1
+    const idx = currentCitations.findIndex((c) => c === activeCitation || c.id === activeCitation.id)
+    return idx >= 0 ? idx + 1 : 1
+  }, [activeCitation, currentCitations])
+
   // Pages to display based on "Cited Only" filter
   const displayedPages = useMemo(() => {
     if (citedOnly && citedPageNumbers.size > 0) {
@@ -290,6 +318,7 @@ export default function SmartSearch({
   const jumpToCitation = (citation, citIndex = null) => {
     const citId = citation.id || `cit-${citation.page || citation.page_number || 1}-${citation.document_id || ''}-${citIndex || 0}`
     setActiveCitationId(citId)
+    setReaderTab('citation')
 
     const targetDocId = citation.document_id || (citation.document ? documents.find(d => d.filename === citation.document)?.document_id : null)
 
@@ -1158,6 +1187,51 @@ export default function SmartSearch({
                 <span>Cited ({citedPageNumbers.size})</span>
               </button>
             </div>
+
+            {/* View Mode Switcher: Citation Focus, Slide View, Full Page Text */}
+            <div
+              className="flex items-center gap-1.5 p-1 rounded-xl border bg-black/40"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setReaderTab('citation')}
+                className={`flex-1 py-1 px-2.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  readerTab === 'citation'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
+                    : 'text-neutral-400 hover:text-white border border-transparent'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                <span>Citation Focus</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReaderTab('slide')}
+                className={`flex-1 py-1 px-2.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  readerTab === 'slide'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
+                    : 'text-neutral-400 hover:text-white border border-transparent'
+                }`}
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Slide View</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReaderTab('full')}
+                className={`flex-1 py-1 px-2.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  readerTab === 'full'
+                    ? 'bg-neutral-800 text-white border border-neutral-700 shadow-sm'
+                    : 'text-neutral-400 hover:text-white border border-transparent'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Full Text</span>
+              </button>
+            </div>
           </div>
 
           {/* Reader Body / Page Content */}
@@ -1172,90 +1246,314 @@ export default function SmartSearch({
                 <FileText className="w-8 h-8 opacity-40" />
                 <span>No document selected.</span>
               </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Current Page Banner */}
-                <div
-                  className="p-3 rounded-xl border flex items-center justify-between text-xs"
-                  style={{
-                    background: 'rgba(255,255,255,0.02)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono-code font-bold text-cyan-400">
-                      Page {activePageObj.page_number}
-                    </span>
-                    <span className="text-neutral-400 font-medium truncate max-w-[220px]">
-                      {activePageObj.title || activeDoc.filename}
-                    </span>
+            ) : (() => {
+              const hasPageText = Boolean(activePageObj?.text && activePageObj.text.trim().length > 0)
+              const effectiveTab = !hasPageText ? 'slide' : readerTab
+
+              if (effectiveTab === 'citation') {
+                return (
+                  <div className="space-y-4">
+                    {/* Current Page Banner */}
+                    <div
+                      className="p-3 rounded-xl border flex items-center justify-between text-xs"
+                      style={{
+                        background: 'rgba(255,255,255,0.02)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-code font-bold text-amber-400">
+                          Grounded Citation Focus
+                        </span>
+                        <span className="text-neutral-400 font-medium truncate max-w-[220px]">
+                          {activeCitation?.document || activeDoc.filename}
+                        </span>
+                      </div>
+
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" /> Grounded Proof
+                      </span>
+                    </div>
+
+                    {activeCitation ? (
+                      <div
+                        className="p-5 rounded-2xl border transition-all"
+                        style={{
+                          background: 'linear-gradient(180deg, rgba(245, 158, 11, 0.08) 0%, rgba(15, 23, 42, 0.6) 100%)',
+                          borderColor: 'rgba(245, 158, 11, 0.35)',
+                          boxShadow: '0 8px 30px -8px rgba(245, 158, 11, 0.15)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-1 rounded-lg text-xs font-bold font-mono-code bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1.5">
+                              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                              Citation [{activeCitationIndex}] Grounded Evidence
+                            </span>
+                            <span className="text-[11px] text-neutral-400 font-mono-code">
+                              Page {activeCitation.page || activeCitation.page_number || activePageObj.page_number}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(activeCitation.text || activeCitation.excerpt || '')
+                              setCopiedId(`cit-focus-${activeCitationIndex}`)
+                              setTimeout(() => setCopiedId(null), 2000)
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-xs font-medium border border-neutral-700 bg-neutral-800/80 text-neutral-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            {copiedId === `cit-focus-${activeCitationIndex}` ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                <span className="text-emerald-400">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>Copy Excerpt</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Focused Citation Excerpt Only - Clean & Readable */}
+                        <div className="p-4 rounded-xl border bg-black/50 border-amber-500/25 text-xs sm:text-sm leading-relaxed text-amber-100/95 font-serif select-text shadow-inner">
+                          "{activeCitation.text || activeCitation.excerpt || 'Verified evidence excerpt from document.'}"
+                        </div>
+
+                        {/* Metadata & Actions */}
+                        <div className="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-400">
+                          <div className="flex items-center gap-2">
+                            <span className="text-neutral-500">Source:</span>
+                            <span className="font-medium text-white truncate max-w-[200px]">
+                              {activeCitation.document || activeDoc.filename}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setReaderTab('slide')}
+                              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" /> View Slide
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setReaderTab('full')}
+                              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-800 text-neutral-300 border border-neutral-700 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> Full Page Text
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className="p-8 rounded-2xl border text-center space-y-3"
+                        style={{ background: 'var(--bg-app)', borderColor: 'var(--border-subtle)' }}
+                      >
+                        <Sparkles className="w-8 h-8 mx-auto text-amber-400/60" />
+                        <div className="text-sm font-semibold text-neutral-200">No Citation Selected</div>
+                        <p className="text-xs text-neutral-400 max-w-sm mx-auto">
+                          Click any citation pill [1], [2] in the chat response to jump directly to verified grounded evidence excerpts.
+                        </p>
+                        <div className="flex justify-center gap-2 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setReaderTab('slide')}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" /> View Slide Image
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReaderTab('full')}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-neutral-800 text-neutral-300 border border-neutral-700 flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Full Page Text
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* All citations carousel/list */}
+                    {currentCitations.length > 1 && (
+                      <div
+                        className="p-4 rounded-xl border"
+                        style={{ background: 'var(--bg-card-elevated)', borderColor: 'var(--border-subtle)' }}
+                      >
+                        <div className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                          <Layers className="w-3 h-3 text-cyan-400" />
+                          All Citations in Answer ({currentCitations.length})
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {currentCitations.map((cit, idx) => {
+                            const isThisActive = cit === activeCitation || cit.id === activeCitation?.id
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => jumpToCitation(cit, idx + 1)}
+                                className={`p-2 rounded-lg border text-left text-xs transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                  isThisActive
+                                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/40 ring-1 ring-amber-400/50'
+                                    : 'bg-black/30 text-neutral-300 border-neutral-800 hover:bg-white/5'
+                                }`}
+                              >
+                                <div className="flex items-center gap-1.5 truncate">
+                                  <span className="font-mono-code font-bold text-amber-400">[{idx + 1}]</span>
+                                  <span className="truncate max-w-[140px]">{cit.document || activeDoc.filename}</span>
+                                </div>
+                                <span className="text-[10px] text-neutral-400 shrink-0 font-mono-code">
+                                  P.{cit.page || cit.page_number || 1}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              }
+
+              if (effectiveTab === 'slide') {
+                return (
+                  <div className="space-y-3">
+                    <div
+                      className="p-3 rounded-xl border flex items-center justify-between text-xs"
+                      style={{
+                        background: 'rgba(255,255,255,0.02)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-code font-bold text-cyan-400">
+                          Page {activePageObj.page_number}
+                        </span>
+                        <span className="text-neutral-400 font-medium truncate max-w-[220px]">
+                          {activePageObj.title || activeDoc.filename}
+                        </span>
+                        <span className="px-2 py-0.5 rounded text-[10px] bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+                          Visual Lecture Slide
+                        </span>
+                      </div>
+
+                      <a
+                        href={`/api/search/documents/${activeDoc.document_id}/pages/${activePageObj.page_number}/image`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded-lg text-xs bg-neutral-800 text-neutral-300 hover:text-white border border-neutral-700 flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" /> Full Res
+                      </a>
+                    </div>
+
+                    <div
+                      className="relative rounded-2xl border overflow-hidden bg-black/60 shadow-xl flex items-center justify-center p-2 min-h-[300px]"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <img
+                        src={`/api/search/documents/${activeDoc.document_id}/pages/${activePageObj.page_number}/image`}
+                        alt={`Slide ${activePageObj.page_number} of ${activeDoc.filename}`}
+                        className="w-full h-auto max-h-[640px] object-contain rounded-xl shadow-lg border border-neutral-800/80"
+                      />
+                    </div>
+                  </div>
+                )
+              }
+
+              // FULL PAGE TEXT VIEW
+              return (
+                <div className="space-y-4">
+                  {/* Current Page Banner */}
+                  <div
+                    className="p-3 rounded-xl border flex items-center justify-between text-xs"
+                    style={{
+                      background: 'rgba(255,255,255,0.02)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-code font-bold text-cyan-400">
+                        Page {activePageObj.page_number}
+                      </span>
+                      <span className="text-neutral-400 font-medium truncate max-w-[220px]">
+                        {activePageObj.title || activeDoc.filename}
+                      </span>
+                    </div>
+
+                    {citedPageNumbers.has(activePageObj.page_number) && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" /> Cited Page
+                      </span>
+                    )}
                   </div>
 
-                  {citedPageNumbers.has(activePageObj.page_number) && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" /> Cited Page
-                    </span>
-                  )}
-                </div>
+                  {/* Highlighted Page Content */}
+                  <div
+                    className="p-5 rounded-2xl border font-sans text-xs leading-relaxed text-neutral-200 select-text whitespace-pre-wrap shadow-inner"
+                    style={{
+                      background: 'var(--bg-app)',
+                      borderColor: 'var(--border-subtle)',
+                      fontFamily: 'Inter, system-ui, sans-serif',
+                      lineHeight: '1.75',
+                    }}
+                  >
+                    {pageSegments.length === 0 ? (
+                      <span className="text-neutral-500 italic">Page text is empty or being indexed.</span>
+                    ) : (
+                      pageSegments.map((seg, sIdx) => {
+                        if (!seg.isHighlight) {
+                          return <span key={sIdx}>{seg.text}</span>
+                        }
 
-                {/* Highlighted Page Content */}
-                <div
-                  className="p-5 rounded-2xl border font-sans text-xs leading-relaxed text-neutral-200 select-text whitespace-pre-wrap shadow-inner"
-                  style={{
-                    background: 'var(--bg-app)',
-                    borderColor: 'var(--border-subtle)',
-                    fontFamily: 'Inter, system-ui, sans-serif',
-                    lineHeight: '1.75',
-                  }}
-                >
-                  {pageSegments.length === 0 ? (
-                    <span className="text-neutral-500 italic">Page text is empty or being indexed.</span>
-                  ) : (
-                    pageSegments.map((seg, sIdx) => {
-                      if (!seg.isHighlight) {
-                        return <span key={sIdx}>{seg.text}</span>
-                      }
+                        if (seg.kind === 'search') {
+                          return (
+                            <mark
+                              key={sIdx}
+                              className="bg-yellow-400/30 text-yellow-200 rounded px-0.5 py-0.2 font-semibold"
+                            >
+                              {seg.text}
+                            </mark>
+                          )
+                        }
 
-                      if (seg.kind === 'search') {
+                        const isFocused = seg.isActive || seg.citationId === activeCitationId
                         return (
                           <mark
                             key={sIdx}
-                            className="bg-yellow-400/30 text-yellow-200 rounded px-0.5 py-0.2 font-semibold"
+                            ref={(el) => {
+                              if (seg.citationId) {
+                                markRefs.current[seg.citationId] = el
+                              }
+                            }}
+                            className={`rounded px-1.5 py-0.5 transition-all cursor-pointer font-medium ${
+                              isFocused
+                                ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 border-b-2 border-amber-400 shadow-md font-semibold'
+                                : 'bg-indigo-500/20 text-indigo-200 border-b border-indigo-400/50 hover:bg-indigo-500/30'
+                            }`}
+                            onClick={() => {
+                              setActiveCitationId(seg.citationId)
+                              setReaderTab('citation')
+                            }}
+                            title={`Grounded Citation [${seg.citationIndex || 1}]`}
                           >
+                            <span className="text-[10px] font-mono-code font-bold mr-1 text-amber-300">
+                              [{seg.citationIndex || 1}]
+                            </span>
                             {seg.text}
                           </mark>
                         )
-                      }
-
-                      // Citation Excerpt Highlight
-                      const isFocused = seg.isActive || seg.citationId === activeCitationId
-                      return (
-                        <mark
-                          key={sIdx}
-                          ref={(el) => {
-                            if (seg.citationId) {
-                              markRefs.current[seg.citationId] = el
-                            }
-                          }}
-                          className={`rounded px-1.5 py-0.5 transition-all cursor-pointer font-medium ${
-                            isFocused
-                              ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 border-b-2 border-amber-400 shadow-md font-semibold'
-                              : 'bg-indigo-500/20 text-indigo-200 border-b border-indigo-400/50 hover:bg-indigo-500/30'
-                          }`}
-                          onClick={() => setActiveCitationId(seg.citationId)}
-                          title={`Grounded Citation [${seg.citationIndex || 1}]`}
-                        >
-                          <span className="text-[10px] font-mono-code font-bold mr-1 text-amber-300">
-                            [{seg.citationIndex || 1}]
-                          </span>
-                          {seg.text}
-                        </mark>
-                      )
-                    })
-                  )}
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </div>
 
           {/* Reader Footer Info */}

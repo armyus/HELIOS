@@ -1,4 +1,5 @@
-import time
+import time, sys, os
+sys.path.insert(0, os.path.abspath('.'))
 from backend.smart_search.routes import list_documents, _perform_search
 from backend.data_storyteller.router import list_datasets, _analyze_document_data_story, _build_document_clusters, _smart_read_dataframe, _analyze_df
 from backend.quiz_master.router import _generate_local_questions, _load_document_text, _build_document_campaign

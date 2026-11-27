@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
 from backend.core.database import get_connection, initialize_database
@@ -677,6 +677,35 @@ def get_document_pages(document_id: int):
                 for r in rows
             ],
         }
+    finally:
+        connection.close()
+
+
+@router.get("/documents/{document_id}/pages/{page_number}/image")
+def get_page_image(document_id: int, page_number: int):
+    connection = get_connection()
+    try:
+        doc = connection.execute("SELECT id, file_path, filename FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        file_path = Path(doc["file_path"])
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail="Document file not found on server disk.")
+        if file_path.suffix.lower() != ".pdf":
+            raise HTTPException(status_code=400, detail="Page rendering only supported for PDF documents.")
+
+        import fitz
+        pdf_doc = fitz.open(str(file_path))
+        if page_number < 1 or page_number > len(pdf_doc):
+            raise HTTPException(status_code=404, detail=f"Page {page_number} out of range (1-{len(pdf_doc)}).")
+        page = pdf_doc[page_number - 1]
+        pix = page.get_pixmap(dpi=115)
+        img_bytes = pix.tobytes("png")
+        return Response(content=img_bytes, media_type="image/png")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to render slide image: {exc}")
     finally:
         connection.close()
 

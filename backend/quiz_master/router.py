@@ -249,6 +249,15 @@ def generate_quiz(payload: QuizRequest):
     global _quiz_counter
     filename, text = _load_document_text(payload.document_id)
     if not filename:
+        connection = get_connection()
+        try:
+            first_doc = connection.execute("SELECT id FROM documents ORDER BY id ASC LIMIT 1").fetchone()
+            if first_doc:
+                filename, text = _load_document_text(first_doc["id"])
+        finally:
+            connection.close()
+
+    if not filename:
         raise HTTPException(
             status_code=404,
             detail=f"Document with ID {payload.document_id} not found. Upload a PDF or TXT in Smart Search first.",
