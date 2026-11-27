@@ -78,6 +78,16 @@ export default function QuizMaster({
 
   // Classic Quiz Mode State
   const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || null)
+  const [quizType, setQuizType] = useState('mcq') // 'mcq' | 'true_false' | 'flashcard'
+  const [difficulty, setDifficulty] = useState('medium') // 'easy' | 'medium' | 'hard'
+  const [count, setCount] = useState(4)
+  const [classicLoading, setClassicLoading] = useState(false)
+  const [classicError, setClassicError] = useState('')
+  const [classicQuiz, setClassicQuiz] = useState(null)
+  const [classicAnswers, setClassicAnswers] = useState({})
+  const [cardIndex, setCardIndex] = useState(0)
+  const [flipped, setFlipped] = useState(false)
+  const [knownCards, setKnownCards] = useState({})
 
   useEffect(() => {
     if (!selectedDocId && documents.length > 0) {
@@ -1110,7 +1120,7 @@ export default function QuizMaster({
                 Document
               </label>
               <select
-                value={selectedDocId}
+                value={selectedDocId || ''}
                 onChange={(e) => setSelectedDocId(Number(e.target.value))}
                 className="w-full px-3 py-2.5 rounded-xl text-xs border outline-none"
                 style={{
@@ -1119,11 +1129,15 @@ export default function QuizMaster({
                   color: 'var(--text-primary)',
                 }}
               >
-                {documents.map((d) => (
-                  <option key={d.document_id} value={d.document_id}>
-                    {d.filename}
-                  </option>
-                ))}
+                {documents.length === 0 ? (
+                  <option value="">No indexed documents</option>
+                ) : (
+                  documents.map((d) => (
+                    <option key={d.document_id} value={d.document_id}>
+                      {d.filename}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -1200,6 +1214,14 @@ export default function QuizMaster({
               <p className="mt-1.5 text-sm max-w-md" style={{ color: 'var(--text-secondary)' }}>
                 Select a document, format, and difficulty above, then click{' '}
                 <strong style={{ color: 'var(--accent-bright)' }}>Generate Quiz</strong>.
+              </p>
+            </div>
+          ) : !Array.isArray(classicQuiz.questions) || classicQuiz.questions.length === 0 ? (
+            <div className="helios-card p-10 text-center flex flex-col items-center justify-center min-h-[240px]">
+              <AlertCircle className="w-8 h-8 mb-2" style={{ color: 'var(--accent)' }} />
+              <h3 className="text-base font-bold m-0">No Questions Generated</h3>
+              <p className="mt-1.5 text-xs text-neutral-400">
+                Please ensure an indexed document is selected and click Generate Quiz.
               </p>
             </div>
           ) : classicQuiz.type === 'flashcard' ? (
