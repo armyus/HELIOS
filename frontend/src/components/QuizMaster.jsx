@@ -96,8 +96,7 @@ export default function QuizMaster({
       .then((rows) => {
         if (!active || !rows.length) return
         setLectures(rows)
-        // Default to first lecture or CS50 (id: 7) if present
-        const defaultLec = rows.find((r) => r.lecture_id === 7) || rows[0]
+        const defaultLec = rows[0]
         if (defaultLec) {
           setSelectedSourceId(defaultLec.lecture_id)
         }

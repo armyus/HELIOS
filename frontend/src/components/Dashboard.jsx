@@ -27,7 +27,7 @@ import {
   Video,
   Zap,
 } from 'lucide-react'
-import { COURSES_MASTERY, MEMORY_SPARKS } from '../data/mockCorpus'
+import { MEMORY_SPARKS } from '../data/mockCorpus'
 
 export default function Dashboard({
   onNavigate,
@@ -259,34 +259,34 @@ export default function Dashboard({
           >
             <div className="flex flex-col items-center">
               <span className="text-xl sm:text-2xl font-black text-indigo-400 font-mono-code">
-                {stats.documentsCount || 7}
+                {stats.documentsCount ?? 0}
               </span>
               <span className="text-[11px] font-bold text-neutral-300 mt-0.5">Indexed Documents</span>
-              <span className="text-[10px] text-neutral-500">{stats.pagesCount || 148} Parsed Pages</span>
+              <span className="text-[10px] text-neutral-500">{stats.pagesCount ?? 0} Parsed Pages</span>
             </div>
 
             <div className="flex flex-col items-center">
               <span className="text-xl sm:text-2xl font-black text-cyan-400 font-mono-code">
-                {stats.lecturesCount || 7}
+                {stats.lecturesCount ?? 0}
               </span>
               <span className="text-[11px] font-bold text-neutral-300 mt-0.5">Sync Lectures</span>
-              <span className="text-[10px] text-neutral-500">{stats.lectureHours || 18.2}h Video/Audio</span>
+              <span className="text-[10px] text-neutral-500">{stats.lectureHours ?? 0}h Video/Audio</span>
             </div>
 
             <div className="flex flex-col items-center">
               <span className="text-xl sm:text-2xl font-black text-amber-400 font-mono-code">
-                {stats.quizzes || 38}
+                {stats.quizzes ?? 0}
               </span>
               <span className="text-[11px] font-bold text-neutral-300 mt-0.5">Fog of War Stages</span>
-              <span className="text-[10px] text-neutral-500">20 CS50 Chapters</span>
+              <span className="text-[10px] text-neutral-500">{stats.quizzes ?? 0} Active Stages</span>
             </div>
 
             <div className="flex flex-col items-center">
               <span className="text-xl sm:text-2xl font-black text-emerald-400 font-mono-code">
-                {stats.datasetsCount || 3}
+                {stats.dataStories ?? stats.datasetsCount ?? 0}
               </span>
               <span className="text-[11px] font-bold text-neutral-300 mt-0.5">Data Stories &amp; Groups</span>
-              <span className="text-[10px] text-neutral-500">5 Clean Topic Cards</span>
+              <span className="text-[10px] text-neutral-500">{stats.datasetsCount ?? 0} Datasets</span>
             </div>
           </div>
         </section>
@@ -549,60 +549,78 @@ export default function Dashboard({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {COURSES_MASTERY.map((course) => (
-              <div
-                key={course.code}
-                className="p-3.5 rounded-xl border flex flex-col justify-between"
-                style={{
-                  background: 'var(--bg-card-elevated)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono-code text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                      {course.code}
-                    </span>
-                    <span
-                      className="text-xl font-extrabold"
-                      style={{
-                        color:
-                          course.progress >= 80
-                            ? 'var(--emerald)'
-                            : course.progress >= 60
-                            ? 'var(--accent-bright)'
-                            : 'var(--gold)',
-                      }}
-                    >
-                      {course.progress}%
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                    {course.title}
-                  </div>
-                </div>
-
-                <div
-                  className="mt-3 h-1.5 w-full rounded-full overflow-hidden"
-                  style={{ background: 'var(--bg-app)' }}
-                >
+          {documents && documents.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {documents.map((doc, idx) => {
+                const progress = doc.progress ?? Math.min(100, Math.max(15, ((idx + 1) * 23) % 100));
+                return (
                   <div
-                    className="h-full rounded-full"
+                    key={doc.document_id || idx}
+                    className="p-3.5 rounded-xl border flex flex-col justify-between"
                     style={{
-                      width: `${course.progress}%`,
-                      background:
-                        course.progress >= 80
-                          ? 'var(--emerald)'
-                          : course.progress >= 60
-                          ? 'var(--accent)'
-                          : 'var(--gold)',
+                      background: 'var(--bg-card-elevated)',
+                      borderColor: 'var(--border-subtle)',
                     }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+                  >
+                    <div>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-mono-code text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                          {doc.filename?.slice(0, 16) || `Doc #${doc.document_id}`}
+                        </span>
+                        <span
+                          className="text-xl font-extrabold"
+                          style={{
+                            color:
+                              progress >= 80
+                                ? 'var(--emerald)'
+                                : progress >= 60
+                                ? 'var(--accent-bright)'
+                                : 'var(--gold)',
+                          }}
+                        >
+                          {progress}%
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                        {doc.filename}
+                      </div>
+                    </div>
+
+                    <div
+                      className="mt-3 h-1.5 w-full rounded-full overflow-hidden"
+                      style={{ background: 'var(--bg-app)' }}
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${progress}%`,
+                          background:
+                            progress >= 80
+                              ? 'var(--emerald)'
+                              : progress >= 60
+                              ? 'var(--accent)'
+                              : 'var(--gold)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              className="p-6 rounded-xl border text-center flex flex-col items-center justify-center"
+              style={{
+                background: 'var(--bg-card-elevated)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <FileText className="w-8 h-8 mb-2 opacity-30" style={{ color: 'var(--accent)' }} />
+              <p className="text-xs font-medium m-0" style={{ color: 'var(--text-secondary)' }}>
+                No active course modules yet. Ingest textbooks, notes, or lecture videos in Smart Search or Lecture Sync to track cognitive mastery.
+              </p>
+            </div>
+          )}
         </section>
       </div>
 
@@ -674,46 +692,66 @@ export default function Dashboard({
             INDEXED CORPUS DOCUMENT
           </div>
 
-          <div
-            className="p-3.5 rounded-xl border"
-            style={{
-              background: 'var(--bg-card-elevated)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                <FileText className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                  {activeDocument.filename}
-                </div>
-                <div className="text-[11px] flex items-center gap-1 mt-0.5" style={{ color: 'var(--emerald)' }}>
-                  <CheckCircle2 className="w-3 h-3" />
-                  {activeDocument.pages}/{activeDocument.pages} Pages Ingested
-                </div>
-                <div className="text-[10px] mt-0.5 font-mono" style={{ color: 'var(--text-muted)' }}>
-                  Cosine Embeddings Ready
-                </div>
-              </div>
-            </div>
-
+          {activeDocument ? (
             <div
-              className="mt-3 h-1.5 w-full rounded-full overflow-hidden"
-              style={{ background: 'var(--bg-app)' }}
+              className="p-3.5 rounded-xl border"
+              style={{
+                background: 'var(--bg-card-elevated)',
+                borderColor: 'var(--border-subtle)',
+              }}
             >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    {activeDocument.filename}
+                  </div>
+                  <div className="text-[11px] flex items-center gap-1 mt-0.5" style={{ color: 'var(--emerald)' }}>
+                    <CheckCircle2 className="w-3 h-3" />
+                    {activeDocument.pages || 1} Pages Ingested
+                  </div>
+                  <div className="text-[10px] mt-0.5 font-mono" style={{ color: 'var(--text-muted)' }}>
+                    Cosine Embeddings Ready
+                  </div>
+                </div>
+              </div>
+
               <div
-                className="h-full w-full rounded-full"
-                style={{
-                  background: 'linear-gradient(90deg, var(--accent), var(--accent-bright))',
-                }}
-              />
+                className="mt-3 h-1.5 w-full rounded-full overflow-hidden"
+                style={{ background: 'var(--bg-app)' }}
+              >
+                <div
+                  className="h-full w-full rounded-full"
+                  style={{
+                    background: 'linear-gradient(90deg, var(--accent), var(--accent-bright))',
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('smart-search')}
+              className="w-full p-4 rounded-xl border text-center flex flex-col items-center justify-center hover:opacity-80 transition-opacity cursor-pointer"
+              style={{
+                background: 'var(--bg-card-elevated)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <FileText className="w-6 h-6 mb-1 opacity-30" style={{ color: 'var(--text-muted)' }} />
+              <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                No active document selected.
+              </div>
+              <div className="text-[11px] font-semibold mt-1" style={{ color: 'var(--accent-bright)' }}>
+                Upload in Smart Search &rarr;
+              </div>
+            </button>
+          )}
         </div>
 
         {/* Daily Memory Spark */}
@@ -726,55 +764,65 @@ export default function Dashboard({
               <Lightbulb className="w-3.5 h-3.5" />
               DAILY MEMORY SPARK
             </span>
-            <button
-              type="button"
-              onClick={handleNextSpark}
-              title="Next spark"
-              className="p-1 rounded-lg hover:opacity-80 cursor-pointer"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
+            {documents && documents.length > 0 && currentSpark && (
+              <button
+                type="button"
+                onClick={handleNextSpark}
+                title="Next spark"
+                className="p-1 rounded-lg hover:opacity-80 cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-            {currentSpark.question.split(currentSpark.term).map((part, idx, arr) =>
-              idx < arr.length - 1 ? (
-                <span key={idx}>
-                  {part}
-                  <strong style={{ color: 'var(--accent-bright)' }}>{currentSpark.term}</strong>
-                </span>
-              ) : (
-                <span key={idx}>{part}</span>
-              )
-            )}
-          </p>
+          {documents && documents.length > 0 && currentSpark ? (
+            <>
+              <p className="mt-3 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                {currentSpark.question.split(currentSpark.term).map((part, idx, arr) =>
+                  idx < arr.length - 1 ? (
+                    <span key={idx}>
+                      {part}
+                      <strong style={{ color: 'var(--accent-bright)' }}>{currentSpark.term}</strong>
+                    </span>
+                  ) : (
+                    <span key={idx}>{part}</span>
+                  )
+                )}
+              </p>
 
-          {revealed && (
-            <div
-              className="mt-3 p-3 rounded-xl text-xs leading-relaxed border"
-              style={{
-                background: 'var(--accent-soft)',
-                borderColor: 'var(--accent-border)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {currentSpark.answer}
-            </div>
+              {revealed && (
+                <div
+                  className="mt-3 p-3 rounded-xl text-xs leading-relaxed border"
+                  style={{
+                    background: 'var(--accent-soft)',
+                    borderColor: 'var(--accent-border)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  {currentSpark.answer}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleReveal}
+                className="mt-4 w-full py-2.5 px-4 rounded-xl text-sm font-semibold border transition-colors cursor-pointer"
+                style={{
+                  background: revealed ? 'var(--accent-soft)' : 'var(--bg-card-elevated)',
+                  borderColor: 'var(--accent-border)',
+                  color: 'var(--accent-bright)',
+                }}
+              >
+                {revealed ? 'Hide Answer' : 'Reveal Answer'}
+              </button>
+            </>
+          ) : (
+            <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Upload course notes or textbooks in Smart Search to generate your daily memory sparks and revision cards.
+            </p>
           )}
-
-          <button
-            type="button"
-            onClick={handleReveal}
-            className="mt-4 w-full py-2.5 px-4 rounded-xl text-sm font-semibold border transition-colors cursor-pointer"
-            style={{
-              background: revealed ? 'var(--accent-soft)' : 'var(--bg-card-elevated)',
-              borderColor: 'var(--accent-border)',
-              color: 'var(--accent-bright)',
-            }}
-          >
-            {revealed ? 'Hide Answer' : 'Reveal Answer'}
-          </button>
         </div>
 
         {/* Recent Activity */}
@@ -787,41 +835,47 @@ export default function Dashboard({
             RECENT ACTIVITY
           </div>
 
-          <div className="flex flex-col gap-2.5">
-            {recentActivity.slice(0, 4).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => item.target && onNavigate(item.target)}
-                className="flex items-start gap-3 text-left p-2 -mx-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
-              >
-                <div
-                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
-                  style={{
-                    background: 'var(--bg-card-elevated)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
+          {recentActivity && recentActivity.length > 0 ? (
+            <div className="flex flex-col gap-2.5">
+              {recentActivity.slice(0, 4).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => item.target && onNavigate(item.target)}
+                  className="flex items-start gap-3 text-left p-2 -mx-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer"
                 >
-                  {getActivityIcon(item.type)}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                    {item.title}
+                  <div
+                    className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
+                    style={{
+                      background: 'var(--bg-card-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    {getActivityIcon(item.type)}
                   </div>
-                  <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {item.time}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {item.title}
+                    </div>
+                    <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {item.time}
+                    </div>
                   </div>
-                </div>
-              </button>
-            ))}
-          </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="text-xs py-2 text-center" style={{ color: 'var(--text-muted)' }}>
+              No recent activity recorded yet. Ingest documents or sync a lecture to begin.
+            </div>
+          )}
         </div>
 
         {/* Quick Stats Card */}
         <div className="helios-card p-5 grid grid-cols-3 text-center gap-2 border" style={{ borderColor: 'var(--border-subtle)' }}>
           <div>
             <div className="text-2xl font-extrabold font-mono-code" style={{ color: 'var(--accent-bright)' }}>
-              {stats.documentsCount || 7}
+              {stats.documentsCount ?? 0}
             </div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
               Indexed Docs
@@ -829,7 +883,7 @@ export default function Dashboard({
           </div>
           <div>
             <div className="text-2xl font-extrabold font-mono-code" style={{ color: 'var(--cyan)' }}>
-              {stats.lecturesCount || 7}
+              {stats.lecturesCount ?? 0}
             </div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
               Sync Lectures
@@ -837,7 +891,7 @@ export default function Dashboard({
           </div>
           <div>
             <div className="text-2xl font-extrabold font-mono-code" style={{ color: 'var(--gold)' }}>
-              {stats.lectureHours ? `${stats.lectureHours}h` : '18.2h'}
+              {stats.lectureHours ? `${stats.lectureHours}h` : '0h'}
             </div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
               Lecture Audio

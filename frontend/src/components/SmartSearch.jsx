@@ -327,7 +327,9 @@ export default function SmartSearch({
   }, [loading])
 
   const getQuickPrompts = (doc) => {
+    if (!doc) return []
     const fn = (doc?.filename || '').toLowerCase()
+    if (!fn) return []
     if (fn.includes('python') || fn.includes('cs50')) {
       return ['What is duck typing in Python?', 'Explain list comprehensions and generators', 'How does Python handle memory management?']
     }
@@ -343,7 +345,7 @@ export default function SmartSearch({
     if (fn.includes('network') || fn.includes('tcp')) {
       return ['Explain the TCP 3-Way Handshake', 'How does TCP BBR control congestion?', 'How does TLS 1.3 achieve 1-RTT?']
     }
-    return ['What is a Mutex?', 'Explain virtual memory and TLB paging', 'What are the four conditions for deadlock?']
+    return ['Summarize the core topics in this document', 'What are the key formulas and theorems covered?', 'Extract the main definitions and takeaways']
   }
 
   const quickPrompts = getQuickPrompts(activeDoc)

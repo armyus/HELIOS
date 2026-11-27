@@ -27,7 +27,6 @@ import {
   parseCsvText,
   uploadDataset,
 } from '../api/client'
-import { SAMPLE_DATASET_CSV } from '../data/mockCorpus'
 
 const PIE_COLORS = [
   '#f472b6',
@@ -333,15 +332,11 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
 
   // Tabular Dataset State
   const [datasets, setDatasets] = useState([])
-  const [dataset, setDataset] = useState({
-    dataset_id: 1,
-    filename: 'experiment_results.csv',
-    parsed: parseCsvText(SAMPLE_DATASET_CSV),
-  })
+  const [dataset, setDataset] = useState(null)
   const [analysis, setAnalysis] = useState(null)
   const [chartType, setChartType] = useState('scatter')
-  const [xCol, setXCol] = useState('temperature')
-  const [yCol, setYCol] = useState('growth')
+  const [xCol, setXCol] = useState('')
+  const [yCol, setYCol] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [tablePage, setTablePage] = useState(0)
@@ -442,20 +437,22 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
   useEffect(() => {
     let active = true
     ;(async () => {
-      const serverDatasets = await listDatasets()
-      if (!active) return
-      let targetDs = dataset
-      if (serverDatasets.length > 0) {
-        setDatasets(serverDatasets)
-        targetDs = serverDatasets[0]
-        setDataset(targetDs)
-      } else {
-        setDatasets([dataset])
+      try {
+        const serverDatasets = await listDatasets()
+        if (!active) return
+        if (serverDatasets && serverDatasets.length > 0) {
+          setDatasets(serverDatasets)
+          const targetDs = serverDatasets[0]
+          setDataset(targetDs)
+          const res = await analyzeDataset(targetDs)
+          if (!active) return
+          setAnalysis(res)
+          applyChartCols(res)
+        }
+        // If no datasets yet, leave dataset null and analysis null — user will upload
+      } catch {
+        // Backend not ready yet; will be populated when user uploads data
       }
-      const res = await analyzeDataset(targetDs)
-      if (!active) return
-      setAnalysis(res)
-      applyChartCols(res)
     })()
     return () => {
       active = false
@@ -468,7 +465,7 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
     setError('')
     setLoading(true)
     try {
-      const nextId = Math.max(0, ...datasets.map((d) => d.dataset_id || 0), dataset.dataset_id || 0) + 1
+      const nextId = Math.max(0, ...datasets.map((d) => d.dataset_id || 0), (dataset?.dataset_id) || 0) + 1
       const res = await uploadDataset(file, nextId)
       const nextDs = {
         dataset_id: res.dataset_id,
@@ -1042,9 +1039,9 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
           >
             <div className="flex items-center gap-3 flex-wrap flex-1">
               <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Select Spreadsheet:</span>
-              {datasets.length > 0 && (
+              {datasets.length > 0 && dataset && (
                 <select
-                  value={dataset.dataset_id}
+                  value={dataset?.dataset_id || ''}
                   onChange={(e) => {
                     const found = datasets.find((d) => d.dataset_id === Number(e.target.value))
                     if (found) {
@@ -1113,6 +1110,19 @@ export default function DataStoryteller({ documents = [], activeDocId, backendOn
             >
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
+            </div>
+          )}
+
+          {!dataset && !loading && (
+            <div
+              className="helios-card p-10 flex flex-col items-center justify-center text-center min-h-[300px]"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <Upload className="w-10 h-10 mb-3 opacity-30" style={{ color: 'var(--accent)' }} />
+              <h3 className="text-base font-bold m-0" style={{ color: 'var(--text-primary)' }}>No Dataset Uploaded Yet</h3>
+              <p className="text-xs mt-1.5 max-w-md" style={{ color: 'var(--text-secondary)' }}>
+                Upload a CSV or XLSX spreadsheet using the button above to run automated statistics, interactive charts, and AI summaries on your experiment or lab data.
+              </p>
             </div>
           )}
 

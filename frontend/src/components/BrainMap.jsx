@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { INITIAL_BRAIN_GRAPH } from '../data/brainGraph';
 import { BrainMapView } from './BrainMapView';
 
 const BRAIN_GRAPH_STORAGE_KEY = 'helios_brain_graph_v1';
@@ -23,7 +22,7 @@ export default function BrainMap({
     } catch {
       // fallback
     }
-    return INITIAL_BRAIN_GRAPH;
+    return { focusTopic: 'Study Materials', generatedAt: '', nodes: [], triples: [] };
   });
 
   const [isExtractingGraph, setIsExtractingGraph] = useState(false);
@@ -247,7 +246,7 @@ export default function BrainMap({
 
   const handleResetDefaultGraph = () => {
     setGraphError(null);
-    setBrainGraph(INITIAL_BRAIN_GRAPH);
+    setBrainGraph({ focusTopic: 'Study Materials', generatedAt: '', nodes: [], triples: [] });
   };
 
   const handleOpenPageInSearch = (docId, pageNumber, question) => {

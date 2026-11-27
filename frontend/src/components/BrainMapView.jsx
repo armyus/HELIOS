@@ -841,6 +841,17 @@ export function BrainMapView({
             touchAction: 'none',
           }}
         >
+          {(!graph.nodes || graph.nodes.length === 0) && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center bg-black/60 backdrop-blur-xs">
+              <Brain className="w-12 h-12 mb-3 opacity-30 text-[var(--h-accent)]" />
+              <h3 className="text-base font-bold m-0" style={{ color: 'var(--h-text)' }}>
+                No Study Materials Mapped Yet
+              </h3>
+              <p className="text-xs mt-1.5 max-w-md" style={{ color: 'var(--h-text-dim)' }}>
+                Upload textbooks, course notes, or research papers in Smart Search, then click Extract AI Graph to generate an interactive 3D knowledge web of relationship triples and cross-document bridges.
+              </p>
+            </div>
+          )}
           {viewMode === '3d' ? (
             <BrainMap3DCanvas
               graph={graph}

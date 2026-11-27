@@ -564,21 +564,6 @@ export default function LectureSync({ backendOnline, onActivity }) {
               >
                 {uploading ? 'Uploading to FastAPI...' : 'Choose Audio / Video File'}
               </button>
-
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={handleSampleUpload}
-                className="w-full py-2 px-3 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90"
-                style={{
-                  background: 'var(--bg-card-elevated)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                Generate &amp; Upload Demo Audio
-              </button>
             </div>
           </div>
 
@@ -641,9 +626,7 @@ export default function LectureSync({ backendOnline, onActivity }) {
 
             {lectures.length === 0 ? (
               <div className="py-8 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                No lectures uploaded yet. Upload an audio file or click{' '}
-                <strong style={{ color: 'var(--accent)' }}>Generate &amp; Upload Demo WAV</strong> to
-                test the live backend.
+                No lectures uploaded yet. Upload an audio or video file above, or paste a YouTube URL to import and auto-transcribe a lecture.
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -727,14 +710,9 @@ export default function LectureSync({ backendOnline, onActivity }) {
                 <code className="font-mono-code text-xs">/transcribe</code>, and{' '}
                 <code className="font-mono-code text-xs">/search</code>).
               </p>
-              <button
-                type="button"
-                onClick={handleSampleUpload}
-                className="helios-btn-primary mt-5 px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                Try Live Pipeline with Demo Audio
-              </button>
+              <p className="mt-3 text-xs max-w-sm" style={{ color: 'var(--text-muted)' }}>
+                Upload an MP3, WAV, MP4, or WebM file from the left panel, or paste a YouTube URL to import and transcribe a lecture video.
+              </p>
             </div>
           ) : (
             <>
