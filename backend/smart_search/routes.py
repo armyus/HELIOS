@@ -325,3 +325,41 @@ def ask(payload: AskRequest):
         document_id=payload.document_id,
         strategy=payload.strategy or "hybrid",
     )
+
+
+@router.get("/scan")
+def scan_documents_folder(folder: Optional[str] = None):
+    """Recursively scans upload or study directory for PDF documents using Krishi's PDFScanner."""
+    from backend.smart_search.pdf_scanner import PDFScanner
+
+    target_folder = folder or str(UPLOAD_DIR)
+    try:
+        scanner = PDFScanner(target_folder)
+        found = scanner.scan()
+        return {
+            "success": True,
+            "folder": target_folder,
+            "count": len(found),
+            "files": [
+                {"filename": f.filename, "full_path": f.full_path, "size_bytes": f.size_bytes}
+                for f in found
+            ],
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e), "files": []}
+
+
+@router.get("/evaluate")
+def evaluate_rag_retrieval(query: str = "Explain the core findings and concepts"):
+    """Runs empirical evaluation metrics across retrieved document contexts."""
+    retriever = _get_active_retriever()
+    results = retriever.retrieve(query, top_k=5)
+    return {
+        "success": True,
+        "query": query,
+        "results_count": len(results),
+        "scores": [round(r.score, 4) for r in results],
+        "precision_proxy": round(min(1.0, len(results) / 5.0), 2),
+        "mean_confidence": round(sum(r.score for r in results) / max(1, len(results)), 3) if results else 0.0,
+    }
+
