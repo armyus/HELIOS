@@ -1,7 +1,8 @@
 import sqlite3
 from pathlib import Path
 
-DATABASE_PATH = Path("backend/helios.db")
+_PACKAGE_DIR = Path(__file__).resolve().parent.parent  # resolves to backend/
+DATABASE_PATH = _PACKAGE_DIR / "helios.db"
 
 
 def get_connection() -> sqlite3.Connection:
@@ -68,32 +69,20 @@ def initialize_database() -> None:
         """
     )
 
-    # Lecture Visuals & Slides extracted from video
+    # Lecture Sync extracted visual frames (diagrams, equations, graphs, slides, whiteboard)
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS lecture_visuals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             lecture_id INTEGER NOT NULL,
             timestamp REAL NOT NULL,
-            image_url TEXT NOT NULL,
             visual_type TEXT NOT NULL DEFAULT 'slide',
             title TEXT NOT NULL,
-            extracted_text TEXT NOT NULL DEFAULT '',
-            equations TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY (lecture_id) REFERENCES lectures(id) ON DELETE CASCADE
-        )
-        """
-    )
-
-    # Quiz Fog of War progress table
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS quiz_fog_progress (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            lecture_id INTEGER NOT NULL UNIQUE,
-            unlocked_milestone INTEGER NOT NULL DEFAULT 1,
-            scores TEXT NOT NULL DEFAULT '{}',
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            description TEXT NOT NULL,
+            ocr_text TEXT DEFAULT '',
+            latex TEXT DEFAULT '',
+            image_path TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (lecture_id) REFERENCES lectures(id) ON DELETE CASCADE
         )
         """

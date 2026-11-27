@@ -48,7 +48,148 @@ export const COURSES_MASTERY = [
   { code: 'BIO-101', title: 'Cellular Biology', progress: 58, chapter: 'Chapter 5: Photosynthesis & Calvin' },
 ]
 
-export const INITIAL_DOCUMENTS = []
+export const INITIAL_DOCUMENTS = [
+  {
+    document_id: 1,
+    filename: 'Operating_Systems.pdf',
+    pages: 48,
+    ingested: true,
+    subject: 'CS-301',
+    sections: [
+      {
+        page: 14,
+        heading: 'Processes & Scheduling',
+        text: 'A process is a program in execution with its own address space, stack, and Process Control Block (PCB). Preemptive schedulers such as Round Robin allocate fixed time quanta to guarantee responsiveness.',
+      },
+      {
+        page: 28,
+        heading: 'Concurrency, Mutexes & Semaphores',
+        text: 'A mutex (mutual exclusion lock) enforces strict ownership so only the thread that acquires the lock can release it. Semaphores maintain an integer counter to coordinate access to pools of resources and avoid race conditions.',
+      },
+      {
+        page: 35,
+        heading: 'Deadlocks & Banker Algorithm',
+        text: 'A deadlock arises when four Coffman conditions hold simultaneously: mutual exclusion, hold and wait, no preemption, and circular wait. Breaking any one condition prevents deadlock.',
+      },
+      {
+        page: 42,
+        heading: 'Virtual Memory & Paging',
+        text: 'Virtual memory decouples logical addresses from physical RAM frames using page tables and the Translation Lookaside Buffer (TLB). When a referenced page is absent from RAM, a page fault triggers demand paging from disk.',
+      },
+    ],
+  },
+  {
+    document_id: 2,
+    filename: 'biology.pdf',
+    pages: 64,
+    ingested: true,
+    subject: 'BIO-101',
+    sections: [
+      {
+        page: 18,
+        heading: 'Cell Structure & Chloroplasts',
+        text: 'Chloroplasts are double-membrane organelles in plant cells containing stacked thylakoids (grana) surrounded by stroma, where photosynthetic reactions take place.',
+      },
+      {
+        page: 42,
+        heading: 'Photosynthesis Overview',
+        text: 'Photosynthesis is the process by which green plants, algae, and cyanobacteria convert light energy into chemical energy stored in glucose, using water, carbon dioxide, and chlorophyll pigments.',
+      },
+      {
+        page: 45,
+        heading: 'Calvin Cycle',
+        text: 'The Calvin Cycle occurs in the chloroplast stroma and uses ATP and NADPH from light-dependent reactions to fix atmospheric CO2 into organic sugars via the enzyme RuBisCO.',
+      },
+    ],
+  },
+  {
+    document_id: 3,
+    filename: 'Machine_Learning_Foundations.pdf',
+    pages: 56,
+    ingested: true,
+    subject: 'CS-402',
+    sections: [
+      {
+        page: 12,
+        heading: 'Gradient Descent & Loss Landscapes',
+        text: 'Gradient descent is an iterative optimization algorithm that calculates the gradient of the loss function with respect to model parameters and updates weights in the negative gradient direction. Stochastic Gradient Descent (SGD) and Adam dynamically scale step sizes to accelerate convergence across complex loss surfaces.',
+      },
+      {
+        page: 24,
+        heading: 'Deep Neural Networks & Backpropagation',
+        text: 'Deep neural networks learn hierarchical representations through stacked layers of linear transformations and non-linear activation functions (ReLU, GELU). Backpropagation applies the multivariate chain rule of calculus in reverse from the output layer to efficiently propagate loss gradients to all hidden layers.',
+      },
+      {
+        page: 38,
+        heading: 'Overfitting, Regularization & Dropout',
+        text: 'Overfitting occurs when a high-capacity model memorizes training noise instead of generalizable patterns. Regularization techniques including L2 weight decay, Dropout (randomly zeroing unit activations during training), data augmentation, and early stopping constrain hypothesis complexity.',
+      },
+      {
+        page: 51,
+        heading: 'Transformers & Self-Attention',
+        text: 'The Transformer architecture replaces recurrent architectures with multi-head self-attention. Self-attention computes attention weights via scaled dot-product between Query and Key matrices, routing information from Value vectors to capture long-range contextual dependencies across tokens.',
+      },
+    ],
+  },
+  {
+    document_id: 4,
+    filename: 'Database_Internals_and_Storage.pdf',
+    pages: 68,
+    ingested: true,
+    subject: 'CS-510',
+    sections: [
+      {
+        page: 15,
+        heading: 'B+ Trees & Disk Page Layouts',
+        text: 'B+ Trees are self-balancing search trees optimized for block storage. All keys and records reside in ordered leaf nodes linked by sibling pointers for high-throughput range scans, while internal nodes maintain high fan-out ratios to minimize disk I/O seek operations.',
+      },
+      {
+        page: 29,
+        heading: 'Write-Ahead Logging (WAL) & ARIES Recovery',
+        text: 'Write-Ahead Logging (WAL) ensures durability and atomicity by requiring that log records describing state transitions be flushed to non-volatile disk before dirty database pages are written to tables. The ARIES recovery algorithm utilizes Analysis, Redo, and Undo phases.',
+      },
+      {
+        page: 44,
+        heading: 'Concurrency Control & Strict Two-Phase Locking',
+        text: 'Concurrency control guarantees serializability and data integrity. Strict Two-Phase Locking (SS2PL) acquires shared locks for reads and exclusive locks for writes, holding all locks until transaction commit or abort to prevent cascading rollbacks.',
+      },
+      {
+        page: 60,
+        heading: 'Log-Structured Merge (LSM) Trees & Compaction',
+        text: 'Log-Structured Merge (LSM) Trees optimize write-heavy database workloads. Incoming writes are appended to an in-memory MemTable and flushed sequentially to immutable Sorted String Tables (SSTables) on disk, with background compaction merging SSTables.',
+      },
+    ],
+  },
+  {
+    document_id: 5,
+    filename: 'Computer_Networks_and_Protocols.pdf',
+    pages: 52,
+    ingested: true,
+    subject: 'CS-305',
+    sections: [
+      {
+        page: 16,
+        heading: 'TCP 3-Way Handshake & Reliable Delivery',
+        text: 'The Transmission Control Protocol (TCP) establishes reliable stream communication using a 3-Way Handshake (SYN, SYN-ACK, ACK). Sequence and acknowledgment numbers track packet ordering, while sliding window flow control prevents fast senders from overwhelming slow receivers.',
+      },
+      {
+        page: 28,
+        heading: 'TCP Congestion Control & BBR',
+        text: 'TCP Congestion Control prevents network collapse through algorithms like Slow Start, Congestion Avoidance, Fast Retransmit, and Fast Recovery. Modern congestion control protocols like TCP BBR (Bottleneck Bandwidth and RTT) measure physical bandwidth directly.',
+      },
+      {
+        page: 40,
+        heading: 'DNS Resolution & Hierarchical Caching',
+        text: 'The Domain Name System (DNS) is a distributed hierarchical naming database. Resolvers query Root DNS servers, Top-Level Domain (TLD) servers, and Authoritative Name Servers to translate human-readable domain names into IP addresses, utilizing Time-To-Live (TTL) caching.',
+      },
+      {
+        page: 49,
+        heading: 'Transport Layer Security (TLS 1.3)',
+        text: 'Transport Layer Security (TLS 1.3) encrypts Internet traffic and authenticates endpoints. It reduces the cryptographic handshake to a single round-trip (1-RTT) using Elliptic-Curve Diffie-Hellman Key Exchange (ECDHE) to deliver forward secrecy.',
+      },
+    ],
+  },
+]
 
 export const QUIZ_BANK = {
   1: {

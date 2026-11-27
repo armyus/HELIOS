@@ -26,7 +26,7 @@ Start-Process -FilePath $BackendExe `
 
 Write-Host "[2/3] Starting HELIOS Frontend on http://127.0.0.1:5173 ..." -ForegroundColor Cyan
 Start-Process -FilePath "cmd.exe" `
-  -ArgumentList "/c", "npm run dev -- --host 127.0.0.1 --port 5173" `
+  -ArgumentList "/c", "npm run dev" `
   -WorkingDirectory $FrontendDir `
   -WindowStyle Minimized
 

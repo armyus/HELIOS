@@ -1,5 +1,4 @@
 import json
-import os
 import re
 from typing import Any, Optional
 
@@ -9,8 +8,6 @@ DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 
 def is_gemini_configured() -> bool:
-    if os.getenv("HELIOS_MOCK_GEMINI") == "1":
-        return False
     return bool(GEMINI_API_KEY and GEMINI_API_KEY.strip())
 
 
