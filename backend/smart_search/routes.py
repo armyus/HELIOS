@@ -1,315 +1,327 @@
 from pathlib import Path
+from typing import Any, Dict, List, Optional
+import logging
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from pydantic import BaseModel
 
-from backend.core.database import get_connection
-from backend.smart_search.pdf_utils import extract_text_by_page
-from backend.smart_search.embedding_utils import generate_embedding
-from backend.smart_search.vector_store import collection
-from backend.smart_search.gemini_utils import generate_answer
+from backend.core.database import get_connection, initialize_database
+from backend.core.gemini_client import generate_text, is_gemini_configured
+from backend.smart_search.chunker import TextChunk, TextChunker
+from backend.smart_search.config import RetrievalConfig
+from backend.smart_search.pdf_parser import PDFParser, PageContent, ParsedPDF
+from backend.smart_search.prompt_builder import PromptBuilder
+from backend.smart_search.retrievers import HybridRetriever, get_retriever
+from backend.smart_search.vector_store import ScoredChunk
 
+logger = logging.getLogger(__name__)
 
-router = APIRouter(
-    prefix="/api/search",
-    tags=["Smart Search"],
-)
+router = APIRouter(prefix="/api/search", tags=["Smart Search"])
 
+initialize_database()
 
-UPLOAD_DIR = Path("uploads/documents")
+UPLOAD_DIR = Path("uploads") / "documents"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_DISTANCE_THRESHOLD = 0.6
+_config = RetrievalConfig.default()
+_retriever: Optional[HybridRetriever] = None
+_all_parsed_docs: List[ParsedPDF] = []
+_chroma_collection = None
+
+
+def _get_active_retriever() -> HybridRetriever:
+    global _retriever
+    if _retriever is None:
+        _retriever = HybridRetriever(config=_config)
+        _sync_database_to_retriever()
+    return _retriever
+
+
+def _sync_database_to_retriever() -> None:
+    """Loads all documents from SQLite, builds ParsedPDF objects, and indexes them in HybridRetriever."""
+    global _retriever, _all_parsed_docs
+    if _retriever is None:
+        _retriever = HybridRetriever(config=_config)
+
+    connection = get_connection()
+    try:
+        doc_rows = connection.execute("SELECT id, filename, file_path FROM documents").fetchall()
+        parsed_docs: List[ParsedPDF] = []
+        for doc in doc_rows:
+            doc_id = doc["id"]
+            filename = doc["filename"]
+            file_path = doc["file_path"]
+
+            page_rows = connection.execute(
+                "SELECT page_number, text FROM document_pages WHERE document_id = ? ORDER BY page_number ASC",
+                (doc_id,),
+            ).fetchall()
+
+            pages = [
+                PageContent(page_number=r["page_number"], text=r["text"] or "")
+                for r in page_rows
+            ]
+
+            parsed_docs.append(
+                ParsedPDF(
+                    filename=filename,
+                    full_path=file_path,
+                    pages=pages,
+                    total_pages=len(pages),
+                    metadata={"document_id": doc_id},
+                )
+            )
+
+        _all_parsed_docs = parsed_docs
+        if parsed_docs:
+            _retriever.index_documents(parsed_docs)
+    finally:
+        connection.close()
+
+
+def sync_sqlite_docs_to_chroma() -> None:
+    """Compatibility hook for backend startup: populates the HybridRetriever."""
+    _sync_database_to_retriever()
+
+
+# --- Pydantic Request Models ---
+
+class AskRequest(BaseModel):
+    document_id: Optional[int] = None
+    question: str
+    strategy: Optional[str] = "hybrid"
+
+
+# --- Endpoints ---
+
+@router.get("/documents")
+def list_documents():
+    connection = get_connection()
+    try:
+        rows = connection.execute(
+            """
+            SELECT
+                d.id AS document_id,
+                d.filename,
+                d.file_path,
+                d.uploaded_at,
+                COUNT(p.id) AS pages
+            FROM documents d
+            LEFT JOIN document_pages p ON p.document_id = d.id
+            GROUP BY d.id
+            ORDER BY d.id ASC
+            """
+        ).fetchall()
+        docs = [
+            {
+                "document_id": row["document_id"],
+                "filename": row["filename"],
+                "uploaded_at": str(row["uploaded_at"]),
+                "pages": row["pages"],
+            }
+            for row in rows
+        ]
+        return {"success": True, "documents": docs}
+    finally:
+        connection.close()
+
+
+@router.get("/documents/{document_id}")
+def get_document(document_id: int):
+    connection = get_connection()
+    try:
+        doc = connection.execute(
+            "SELECT id, filename, file_path, uploaded_at FROM documents WHERE id = ?",
+            (document_id,),
+        ).fetchone()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        pages = connection.execute(
+            "SELECT page_number, text FROM document_pages WHERE document_id = ? ORDER BY page_number ASC",
+            (document_id,),
+        ).fetchall()
+
+        return {
+            "success": True,
+            "document_id": doc["id"],
+            "filename": doc["filename"],
+            "uploaded_at": str(doc["uploaded_at"]),
+            "pages": [
+                {"page_number": p["page_number"], "text": p["text"]}
+                for p in pages
+            ],
+        }
+    finally:
+        connection.close()
 
 
 @router.post("/upload")
-async def upload_document(file: UploadFile = File(...)):
+def upload_document(file: UploadFile = File(...)):
     if not file.filename:
+        raise HTTPException(status_code=400, detail="No file uploaded")
+
+    allowed_exts = {".pdf", ".txt"}
+    ext = Path(file.filename).suffix.lower()
+    if ext not in allowed_exts:
         raise HTTPException(
             status_code=400,
-            detail="No file provided",
+            detail="Unsupported format. Only PDF and TXT files are accepted.",
         )
 
-    allowed_extensions = {".pdf", ".txt"}
-    extension = Path(file.filename).suffix.lower()
+    saved_path = UPLOAD_DIR / file.filename
+    content = file.file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="File is empty")
 
-    if extension not in allowed_extensions:
-        raise HTTPException(
-            status_code=400,
-            detail="Only PDF and TXT files are supported",
-        )
+    with open(saved_path, "wb") as f:
+        f.write(content)
 
-    file_path = UPLOAD_DIR / file.filename
-
-    contents = await file.read()
-
-    # ---------------------------------------------------------
-    # 1. Check whether this document already exists
-    # ---------------------------------------------------------
-
-    connection = get_connection()
-
-    existing_document = connection.execute(
-        """
-        SELECT id
-        FROM documents
-        WHERE filename = ?
-        """,
-        (file.filename,),
-    ).fetchone()
-
-    if existing_document:
-        old_document_id = existing_document["id"]
-
-        # Remove old vectors from ChromaDB
-        old_vectors = collection.get(
-            where={
-                "document_id": old_document_id
-            }
-        )
-
-        old_ids = old_vectors.get("ids", [])
-
-        if old_ids:
-            collection.delete(ids=old_ids)
-
-        # Remove old pages from SQLite
-        connection.execute(
-            """
-            DELETE FROM document_pages
-            WHERE document_id = ?
-            """,
-            (old_document_id,),
-        )
-
-        # Remove old document record
-        connection.execute(
-            """
-            DELETE FROM documents
-            WHERE id = ?
-            """,
-            (old_document_id,),
-        )
-
-        connection.commit()
-
-    connection.close()
-
-    # ---------------------------------------------------------
-    # 2. Save the uploaded file
-    # ---------------------------------------------------------
-
-    with open(file_path, "wb") as output_file:
-        output_file.write(contents)
-
-    # ---------------------------------------------------------
-    # 3. Extract text
-    # ---------------------------------------------------------
-
-    extracted_pages = []
-
-    if extension == ".pdf":
-        extracted_pages = extract_text_by_page(file_path)
-
-    elif extension == ".txt":
-        text = contents.decode("utf-8", errors="ignore")
-
-        extracted_pages = [
-            {
-                "page": 1,
-                "text": text,
-            }
+    # 1. Parse text into page contents
+    parser = PDFParser()
+    if ext == ".pdf":
+        parsed = parser.parse(str(saved_path))
+        pages_content = parsed.pages
+    else:
+        text = content.decode("utf-8", errors="ignore")
+        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+        if not paragraphs:
+            paragraphs = [text.strip() or "Empty document"]
+        pages_content = [
+            PageContent(page_number=idx + 1, text=p)
+            for idx, p in enumerate(paragraphs)
         ]
 
-    print("DEBUG extracted_pages:", len(extracted_pages))
-
-    # ---------------------------------------------------------
-    # 4. Save document to SQLite
-    # ---------------------------------------------------------
-
+    # 2. Check if document exists and replace or insert in SQLite
     connection = get_connection()
-
-    cursor = connection.execute(
-        """
-        INSERT INTO documents (filename, file_path)
-        VALUES (?, ?)
-        """,
-        (
-            file.filename,
-            str(file_path),
-        ),
-    )
-
-    document_id = cursor.lastrowid
-
-    # ---------------------------------------------------------
-    # 5. Save pages to SQLite
-    # ---------------------------------------------------------
-
-    for page in extracted_pages:
-
-        connection.execute(
-            """
-            INSERT INTO document_pages (
-                document_id,
-                page_number,
-                text
+    try:
+        existing = connection.execute(
+            "SELECT id FROM documents WHERE filename = ?", (file.filename,)
+        ).fetchone()
+        if existing:
+            doc_id = existing["id"]
+            connection.execute("DELETE FROM document_pages WHERE document_id = ?", (doc_id,))
+        else:
+            cur = connection.execute(
+                "INSERT INTO documents (filename, file_path) VALUES (?, ?)",
+                (file.filename, str(saved_path)),
             )
-            VALUES (?, ?, ?)
-            """,
-            (
-                document_id,
-                page["page"],
-                page["text"],
-            ),
-        )
+            doc_id = cur.lastrowid
 
-    connection.commit()
-    connection.close()
+        for p in pages_content:
+            connection.execute(
+                "INSERT INTO document_pages (document_id, page_number, text) VALUES (?, ?, ?)",
+                (doc_id, p.page_number, p.text),
+            )
+        connection.commit()
+    finally:
+        connection.close()
 
-    # ---------------------------------------------------------
-    # 6. Generate embeddings and store in ChromaDB
-    # ---------------------------------------------------------
-
-    embedded_pages = 0
-
-    for page in extracted_pages:
-
-        print(
-            "DEBUG page:",
-            page["page"],
-            "text length:",
-            len(page["text"]),
-        )
-
-        # Ignore empty pages
-        if not page["text"].strip():
-            continue
-
-        embedding = generate_embedding(page["text"])
-
-        collection.add(
-            ids=[
-                f"{document_id}-{page['page']}"
-            ],
-            embeddings=[
-                embedding
-            ],
-            documents=[
-                page["text"]
-            ],
-            metadatas=[
-                {
-                    "document_id": document_id,
-                    "page_number": page["page"],
-                    "filename": file.filename,
-                }
-            ],
-        )
-
-        embedded_pages += 1
-
-    # ---------------------------------------------------------
-    # 7. Return upload result
-    # ---------------------------------------------------------
+    # 3. Synchronize retriever index
+    _sync_database_to_retriever()
 
     return {
         "success": True,
-        "document_id": document_id,
+        "document_id": doc_id,
         "filename": file.filename,
-        "pages_extracted": len(extracted_pages),
-        "pages_embedded": embedded_pages,
-        "message": "Document uploaded successfully",
+        "pages_extracted": len(pages_content),
+        "message": "Document uploaded and indexed into Hybrid Retrieval Engine successfully.",
     }
 
 
 @router.get("/search")
-def search_documents(
-    query: str,
-    top_k: int = 5,
+def search(
+    query: str = Query(..., min_length=1),
+    top_k: int = Query(5, ge=1, le=20),
+    document_id: Optional[int] = None,
+    strategy: str = Query("hybrid", pattern="^(hybrid|dense|bm25|keyword)$"),
 ):
+    """
+    Multi-strategy semantic retrieval using the uploaded pdf_retrieval engine.
+    Supports 'hybrid' (Dense + BM25 RRF), 'dense', 'bm25', or 'keyword'.
+    """
+    retriever = _get_active_retriever()
+    if strategy != "hybrid":
+        try:
+            active_strat = get_retriever(strategy, _config)
+            if _all_parsed_docs:
+                active_strat.index_documents(_all_parsed_docs)
+        except Exception:
+            active_strat = retriever
+    else:
+        active_strat = retriever
 
-    # ---------------------------------------------------------
-    # 1. Convert query into embedding
-    # ---------------------------------------------------------
+    # Document filter if searching single document
+    doc_filter = None
+    if document_id is not None:
+        connection = get_connection()
+        try:
+            row = connection.execute(
+                "SELECT filename FROM documents WHERE id = ?", (document_id,)
+            ).fetchone()
+            if row:
+                target_fname = row["filename"]
+                doc_filter = lambda fname: fname == target_fname
+        finally:
+            connection.close()
 
-    query_embedding = generate_embedding(query)
-
-    # ---------------------------------------------------------
-    # 2. Search ChromaDB
-    # ---------------------------------------------------------
-
-    results = collection.query(
-        query_embeddings=[query_embedding],
-        n_results=top_k,
-        include=[
-            "documents",
-            "metadatas",
-            "distances",
-        ],
+    results: List[ScoredChunk] = active_strat.search(
+        query=query,
+        top_k=top_k,
+        score_threshold=0.15 if strategy == "dense" else None,
+        doc_filter=doc_filter,
     )
 
-    matches = []
-
-    documents = results["documents"][0]
-    metadatas = results["metadatas"][0]
-    distances = results["distances"][0]
-
-    # ---------------------------------------------------------
-    # 3. Apply distance threshold
-    # ---------------------------------------------------------
-
-    for i, document in enumerate(documents):
-
-        distance = distances[i]
-
-        # Lower distance = more similar
-        if distance > MAX_DISTANCE_THRESHOLD:
-            continue
-
-        metadata = metadatas[i]
-
-        matches.append(
-            {
-                "text": document,
-                "document_id": metadata["document_id"],
-                "page_number": metadata["page_number"],
-                "filename": metadata["filename"],
-                "distance": distance,
-            }
-        )
-
-    # ---------------------------------------------------------
-    # 4. No relevant results
-    # ---------------------------------------------------------
-
-    if not matches:
-
+    if not results:
         return {
             "success": True,
             "query": query,
-            "answer": (
-                "No sufficiently relevant information "
-                "was found in the uploaded documents."
-            ),
+            "strategy": strategy,
+            "answer": "No sufficiently relevant information was found in the indexed documents.",
             "results": [],
         }
 
-    # ---------------------------------------------------------
-    # 5. Generate final answer with Gemini
-    # ---------------------------------------------------------
+    # Synthesize answer with citations
+    text_chunks = [r.chunk for r in results]
+    prompt = PromptBuilder.build_prompt(query, text_chunks)
+    answer = None
 
-    answer = generate_answer(
-        query=query,
-        retrieved_chunks=matches,
-    )
+    if is_gemini_configured():
+        answer = generate_text(prompt)
 
-    # ---------------------------------------------------------
-    # 6. Return answer + source chunks
-    # ---------------------------------------------------------
+    if not answer:
+        # High-precision deterministic fallback
+        top_passages = [f"{c.text.strip()} [Page {c.page_number}]" for c in text_chunks[:2]]
+        answer = f"Based on {text_chunks[0].filename}: {' '.join(top_passages)}"
+
+    formatted_sources = [
+        {
+            "document": r.chunk.filename,
+            "filename": r.chunk.filename,
+            "page": r.chunk.page_number,
+            "page_number": r.chunk.page_number,
+            "text": r.chunk.text,
+            "distance": round(1.0 - min(1.0, max(0.0, r.score)), 3),
+            "score": round(r.score, 4),
+        }
+        for r in results
+    ]
 
     return {
         "success": True,
         "query": query,
+        "strategy": strategy,
         "answer": answer,
-        "results": matches,
+        "results": formatted_sources,
     }
+
+
+@router.post("/ask")
+def ask(payload: AskRequest):
+    """Grounded Q&A endpoint adhering to API_CONTRACT.md using Hybrid Retrieval."""
+    return search(
+        query=payload.question,
+        top_k=5,
+        document_id=payload.document_id,
+        strategy=payload.strategy or "hybrid",
+    )
