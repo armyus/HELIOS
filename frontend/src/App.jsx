@@ -355,6 +355,7 @@ export default function App() {
             <Dashboard
               onNavigate={setActiveTab}
               activeDocument={activeDocument}
+              documents={documents}
               recentActivity={recentActivity}
               stats={stats}
               backendOnline={backendOnline}

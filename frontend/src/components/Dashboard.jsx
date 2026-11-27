@@ -32,6 +32,7 @@ import { MEMORY_SPARKS } from '../data/mockCorpus'
 export default function Dashboard({
   onNavigate,
   activeDocument,
+  documents = [],
   recentActivity,
   stats,
   backendOnline,
