@@ -25,6 +25,7 @@ import {
   Sparkles,
   Terminal,
   Video,
+  UploadCloud,
   Zap,
 } from 'lucide-react'
 import { MEMORY_SPARKS } from '../data/mockCorpus'

@@ -36,5 +36,5 @@ echo   Main URL:     http://127.0.0.1:8000
 echo   Frontend Dev: http://127.0.0.1:5173
 echo ===================================================
 echo.
-echo Opening browser to http://127.0.0.1:8000 ...
-start http://127.0.0.1:8000
+echo Opening browser to http://127.0.0.1:5173 ...
+start http://127.0.0.1:5173
