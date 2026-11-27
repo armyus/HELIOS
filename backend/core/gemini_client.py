@@ -1,21 +1,38 @@
 import json
 import re
+import socket
 from typing import Any, Optional
 
 from backend.core.config import GEMINI_API_KEY
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+_internet_checked = False
+_has_internet_for_gemini = False
+
+
+def _check_internet() -> bool:
+    global _internet_checked, _has_internet_for_gemini
+    if _internet_checked:
+        return _has_internet_for_gemini
+    try:
+        # Quick 1.0-second check to see if external DNS resolves
+        socket.getaddrinfo("generativelanguage.googleapis.com", 443, timeout=1.0)
+        _has_internet_for_gemini = True
+    except Exception:
+        _has_internet_for_gemini = False
+    _internet_checked = True
+    return _has_internet_for_gemini
 
 
 def is_gemini_configured() -> bool:
-    return bool(GEMINI_API_KEY and GEMINI_API_KEY.strip())
+    return bool(GEMINI_API_KEY and GEMINI_API_KEY.strip() and _check_internet())
 
 
 def generate_text(prompt: str, model: str = DEFAULT_GEMINI_MODEL) -> Optional[str]:
     """
     Calls the Gemini Interactions API via `google-genai` using `gemini-3.8-flash`.
-    Returns None gracefully if GEMINI_API_KEY is not configured or on API error,
-    allowing callers to fall back to local deterministic/extractive pipelines.
+    Returns None gracefully if GEMINI_API_KEY is not configured or on network/API error,
+    allowing callers to fall back instantly to local deterministic/extractive pipelines.
     """
     if not is_gemini_configured():
         return None

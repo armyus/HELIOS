@@ -294,6 +294,8 @@ def _download_youtube_worker(url: str, output_template: str) -> Tuple[Dict[str, 
                 "noplaylist": True,
                 "quiet": True,
                 "no_warnings": True,
+                "socket_timeout": 6,
+                "retries": 1,
                 "extractor_args": {"youtube": cfg},
             }
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -314,6 +316,8 @@ def _download_youtube_worker(url: str, output_template: str) -> Tuple[Dict[str, 
                     "noplaylist": True,
                     "quiet": True,
                     "no_warnings": True,
+                    "socket_timeout": 6,
+                    "retries": 1,
                     "cookiesfrombrowser": (browser, None, None, None),
                 }
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -325,6 +329,11 @@ def _download_youtube_worker(url: str, output_template: str) -> Tuple[Dict[str, 
 
     if not info:
         err_msg = str(last_err or "Unknown extraction failure")
+        if "getaddrinfo" in err_msg.lower() or "resolve" in err_msg.lower():
+            raise ValueError(
+                "Cannot reach YouTube (Network offline or DNS blocked). "
+                "You can upload any local MP3, WAV, or MP4 video directly via 'Choose Audio / Video File'."
+            )
         if "bot" in err_msg.lower() or "sign in" in err_msg.lower():
             raise ValueError(
                 "YouTube's anti-bot verification blocked direct download. "

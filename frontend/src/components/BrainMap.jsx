@@ -35,14 +35,12 @@ export default function BrainMap({
   const [isExtractingGraph, setIsExtractingGraph] = useState(false);
   const [graphError, setGraphError] = useState(null);
 
-  // Persist graph
+  // Auto-extract initial graph when real documents are loaded and graph is empty
   useEffect(() => {
-    try {
-      localStorage.setItem(BRAIN_GRAPH_STORAGE_KEY, JSON.stringify(brainGraph));
-    } catch {
-      // ignore
+    if (documents && documents.length > 0 && (!brainGraph.nodes || brainGraph.nodes.length === 0)) {
+      handleExtractBrainGraph('Course Overview & Foundations');
     }
-  }, [brainGraph]);
+  }, [documents.length]);
 
   // Normalize documents to StudyDocument shape for BrainMapView
   const studyDocuments = useMemo(() => {

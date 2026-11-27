@@ -61,8 +61,8 @@ export default function QuizMaster({
 
   // Available Lectures & Documents for Campaign
   const [lectures, setLectures] = useState([])
-  const [selectedSourceType, setSelectedSourceType] = useState('lecture') // 'lecture' | 'document'
-  const [selectedSourceId, setSelectedSourceId] = useState(null)
+  const [selectedSourceType, setSelectedSourceType] = useState(() => (documents.length > 0 ? 'document' : 'lecture'))
+  const [selectedSourceId, setSelectedSourceId] = useState(() => documents[0]?.document_id || null)
   const [stageCount, setStageCount] = useState(0) // 0 = auto-adaptive
 
   // Campaign State
@@ -77,17 +77,14 @@ export default function QuizMaster({
   const [campaignComplete, setCampaignComplete] = useState(false)
 
   // Classic Quiz Mode State
-  const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || 1)
-  const [quizType, setQuizType] = useState('mcq')
-  const [difficulty, setDifficulty] = useState('medium')
-  const [count, setCount] = useState(5)
-  const [classicLoading, setClassicLoading] = useState(false)
-  const [classicError, setClassicError] = useState('')
-  const [classicQuiz, setClassicQuiz] = useState(null)
-  const [classicAnswers, setClassicAnswers] = useState({})
-  const [cardIndex, setCardIndex] = useState(0)
-  const [flipped, setFlipped] = useState(false)
-  const [knownCards, setKnownCards] = useState({})
+  const [selectedDocId, setSelectedDocId] = useState(activeDocId || documents[0]?.document_id || null)
+
+  useEffect(() => {
+    if (!selectedSourceId && documents.length > 0) {
+      setSelectedSourceType('document')
+      setSelectedSourceId(documents[0].document_id)
+    }
+  }, [documents])
 
   // Load lectures on mount
   useEffect(() => {
@@ -96,9 +93,9 @@ export default function QuizMaster({
       .then((rows) => {
         if (!active || !rows.length) return
         setLectures(rows)
-        const defaultLec = rows[0]
-        if (defaultLec) {
-          setSelectedSourceId(defaultLec.lecture_id)
+        if (!selectedSourceId) {
+          setSelectedSourceType('lecture')
+          setSelectedSourceId(rows[0].lecture_id)
         }
       })
       .catch(() => {})

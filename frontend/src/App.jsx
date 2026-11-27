@@ -351,7 +351,7 @@ export default function App() {
 
         {/* Main Workspace Viewport */}
         <main className="flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-6 lg:px-7 pt-5 pb-20 sm:pb-8 max-w-[1600px] mx-auto w-full">
-          {activeTab === 'dashboard' && (
+          <div style={{ display: activeTab === 'dashboard' ? 'block' : 'none' }}>
             <Dashboard
               onNavigate={setActiveTab}
               activeDocument={activeDocument}
@@ -366,9 +366,9 @@ export default function App() {
                 }))
               }
             />
-          )}
+          </div>
 
-          {activeTab === 'smart-search' && (
+          <div style={{ display: activeTab === 'smart-search' ? 'block' : 'none' }}>
             <SmartSearch
               documents={documents}
               activeDocId={activeDocId}
@@ -377,9 +377,9 @@ export default function App() {
               onActivity={pushActivity}
               backendOnline={backendOnline}
             />
-          )}
+          </div>
 
-          {activeTab === 'quiz-master' && (
+          <div style={{ display: activeTab === 'quiz-master' ? 'block' : 'none' }}>
             <QuizMaster
               documents={documents}
               activeDocId={activeDocId}
@@ -390,29 +390,29 @@ export default function App() {
                 setStats((prev) => ({ ...prev, quizzes: prev.quizzes + 1 }))
               }
             />
-          )}
+          </div>
 
-          {activeTab === 'lecture-sync' && (
+          <div style={{ display: activeTab === 'lecture-sync' ? 'block' : 'none' }}>
             <LectureSync backendOnline={backendOnline} onActivity={pushActivity} />
-          )}
+          </div>
 
-          {activeTab === 'data-storyteller' && (
+          <div style={{ display: activeTab === 'data-storyteller' ? 'block' : 'none' }}>
             <DataStoryteller
               documents={documents}
               activeDocId={activeDocId}
               backendOnline={backendOnline}
               onActivity={pushActivity}
             />
-          )}
+          </div>
 
-          {activeTab === 'brain-map' && (
+          <div style={{ display: activeTab === 'brain-map' ? 'block' : 'none' }}>
             <BrainMap
               documents={documents}
               activeDocId={activeDocId}
               onActivity={pushActivity}
               backendOnline={backendOnline}
             />
-          )}
+          </div>
         </main>
       </div>
 
