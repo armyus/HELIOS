@@ -56,10 +56,10 @@ def sanitize_for_json(data: Any) -> Any:
         if math.isnan(val) or math.isinf(val):
             return None
         return val
-    if isinstance(data, (int, np.integer)):
-        return int(data)
     if isinstance(data, (bool, np.bool_)):
         return bool(data)
+    if isinstance(data, (int, np.integer)):
+        return int(data)
     if isinstance(data, (pd.Timestamp, datetime)):
         try:
             if pd.isna(data):
